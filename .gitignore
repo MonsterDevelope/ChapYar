@@ -1,0 +1,23 @@
+# .NET
+backend/**/bin/
+backend/**/obj/
+backend/**/AppData/
+publish/
+CapYar/
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+backend/PrintServer.Api/wwwroot/
+
+# Kotlin Multiplatform & Android
+kmp-app/.gradle/
+kmp-app/**/build/
+kmp-app/.kotlin/
+kmp-app/local.properties
+kmp-app/iosApp/*.xcodeproj/
+kmp-app/iosApp/build/
+kmp-app/iosApp/Payload/
+*.iml
+.idea/
+.DS_Store

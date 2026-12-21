@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#f97316" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="چاپ‌یار" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="description" content="سرور پرینتر تحت شبکه با پشتیبانی از PDF، فایل‌های آفیس، AutoCAD، تصاویر و متن" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="apple-touch-icon" href="/icon.svg" />
+    <link rel="preload" href="/font/digikala-variable.woff2" as="font" type="font/woff2" crossorigin />
+    <title>چاپ‌یار | سرور پرینتر تحت شبکه</title>
+    <script>
+      (function () {
+        var saved = localStorage.getItem('printserver_theme');
+        var isDark = saved === 'dark' || (!saved && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        if (isDark) {
+          document.documentElement.classList.add('app-dark');
+          var m = document.querySelector('meta[name="theme-color"]');
+          if (m) m.setAttribute('content', '#0f172a');
+        }
+      })();
+    </script>
+    <style>
+      #app-splash {
+        position: fixed;
+        inset: 0;
+        z-index: 99999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 1.15rem;
+        background: #fff7ed;
+        color: #0f172a;
+        font-family: 'Digikala', 'Tahoma', 'Segoe UI', sans-serif;
+        transition: opacity 0.34s cubic-bezier(0.4, 0, 0.2, 1), transform 0.34s cubic-bezier(0.4, 0, 0.2, 1);
+      }
+      .app-dark #app-splash {
+        background: #0f172a;
+        color: #f8fafc;
+      }
+      #app-splash.splash-hide {
+        opacity: 0;
+        transform: scale(1.04);
+        pointer-events: none;
+      }
+      .splash-logo-wrap {
+        position: relative;
+        width: 82px;
+        height: 82px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .splash-ring {
+        position: absolute;
+        inset: -8px;
+        border-radius: 26px;
+        border: 2px solid rgba(249, 115, 22, 0.35);
+        animation: splashPulse 1.5s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+      }
+      .splash-icon {
+        width: 78px;
+        height: 78px;
+        border-radius: 22px;
+        box-shadow: 0 12px 30px rgba(234, 88, 12, 0.28);
+        animation: splashFloat 1.8s ease-in-out infinite;
+      }
+      .splash-title {
+        font-size: 1.45rem;
+        font-weight: 800;
+        color: #ea580c;
+        letter-spacing: -0.01em;
+      }
+      .app-dark .splash-title {
+        color: #fb923c;
+      }
+      .splash-sub {
+        font-size: 0.85rem;
+        opacity: 0.7;
+        margin-top: -0.65rem;
+      }
+      .splash-bar {
+        width: 148px;
+        height: 5px;
+        border-radius: 999px;
+        background: rgba(249, 115, 22, 0.18);
+        overflow: hidden;
+        position: relative;
+      }
+      .splash-bar-fill {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        width: 48%;
+        border-radius: 999px;
+        background: linear-gradient(90deg, #fb923c, #ea580c);
+        animation: splashSlide 1.15s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+      }
+      @keyframes splashPulse {
+        0% { transform: scale(0.94); opacity: 0.85; }
+        70% { transform: scale(1.18); opacity: 0; }
+        100% { transform: scale(1.18); opacity: 0; }
+      }
+      @keyframes splashFloat {
+        0%, 100% { transform: translateY(0); }
+        50% { transform: translateY(-4px); }
+      }
+      @keyframes splashSlide {
+        0% { right: -50%; }
+        100% { right: 110%; }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app-splash" aria-label="در حال بارگذاری چاپ‌یار">
+      <div class="splash-logo-wrap">
+        <div class="splash-ring"></div>
+        <img src="/icon.svg" alt="چاپ‌یار" class="splash-icon" />
+      </div>
+      <div class="splash-title">چاپ‌یار</div>
+      <div class="splash-sub">در حال آماده‌سازی سرور پرینتر...</div>
+      <div class="splash-bar">
+        <div class="splash-bar-fill"></div>
+      </div>
+    </div>
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
