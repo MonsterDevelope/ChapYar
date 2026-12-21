@@ -56,7 +56,7 @@ enum IosIncomingShareLoader {
             if let data = try? Data(contentsOf: url), !data.isEmpty {
                 IosSharedFilesBus.shared.pushIncomingFile(
                     name: url.lastPathComponent,
-                    data: data as NSData,
+                    data: data,
                     mimeType: "application/octet-stream"
                 )
             }
