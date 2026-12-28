@@ -1,0 +1,51 @@
+name: Build ChapYar Apple (iPhone & iPad SwiftUI)
+
+on:
+  push:
+    branches: [ main, master ]
+    paths:
+      - 'apple-app/**'
+      - '.github/workflows/apple-ios-build.yml'
+  workflow_dispatch:
+
+jobs:
+  build-apple-ios:
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: apple-app
+        run: xcodegen generate
+
+      - name: Build Native SwiftUI App + Share Extension (Release - Unsigned IPA)
+        working-directory: apple-app
+        run: |
+          xcodebuild \
+            -project ChapYarApple.xcodeproj \
+            -scheme ChapYar \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package IPA
+        working-directory: apple-app
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/ChapYar.app Payload/
+          zip -r ChapYar-SwiftUI-iPhone-iPad.ipa Payload
+
+      - name: Upload Native iOS/iPadOS IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ChapYar-SwiftUI-IPA
+          path: apple-app/ChapYar-SwiftUI-iPhone-iPad.ipa

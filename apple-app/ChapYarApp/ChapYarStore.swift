@@ -1,0 +1,257 @@
+import Foundation
+import SwiftUI
+
+@MainActor
+final class ChapYarStore: ObservableObject {
+    @Published var printers: [RegisteredPrinter] = []
+    @Published var jobs: [PrintJob] = []
+    @Published var uploadedFiles: [UploadInspectResponse] = []
+    @Published var activePreviewFileId: String? = nil
+    @Published var previewPdfCache: [String: Data] = [:]
+
+    @Published var loadingPrinters = false
+    @Published var loadingJobs = false
+    @Published var uploading = false
+    @Published var submitting = false
+    @Published var toastMessage: String? = nil
+    @Published var isErrorToast = false
+
+    @Published var serverUrl: String = AppGroupConfig.serverUrl {
+        didSet {
+            AppGroupConfig.serverUrl = serverUrl
+        }
+    }
+
+    @Published var themeOverride: ColorScheme? = {
+        switch AppGroupConfig.sharedDefaults.string(forKey: AppGroupConfig.themeOverrideKey) {
+        case "dark": return .dark
+        case "light": return .light
+        default: return nil
+        }
+    }()
+
+    @Published var settings: SavedPrintSettings = {
+        if let data = UserDefaults.standard.data(forKey: AppGroupConfig.settingsKey),
+           let decoded = try? JSONDecoder().decode(SavedPrintSettings.self, from: data) {
+            return decoded
+        }
+        return SavedPrintSettings()
+    }() {
+        didSet {
+            if let data = try? JSONEncoder().encode(settings) {
+                UserDefaults.standard.set(data, forKey: AppGroupConfig.settingsKey)
+            }
+        }
+    }
+
+    private let api = ChapYarApiClient()
+
+    var enabledPrinters: [RegisteredPrinter] {
+        printers.filter { $0.isEnabled }
+    }
+
+    var selectedPrinter: RegisteredPrinter? {
+        enabledPrinters.first { $0.id == settings.printerId } ?? enabledPrinters.first
+    }
+
+    var activePreviewFile: UploadInspectResponse? {
+        uploadedFiles.first { $0.fileId == activePreviewFileId } ?? uploadedFiles.first
+    }
+
+    func setThemeOverride(_ next: ColorScheme?, osScheme: ColorScheme) {
+        if next == osScheme {
+            themeOverride = nil
+            AppGroupConfig.sharedDefaults.removeObject(forKey: AppGroupConfig.themeOverrideKey)
+        } else {
+            themeOverride = next
+            if let next {
+                AppGroupConfig.sharedDefaults.set(next == .dark ? "dark" : "light", forKey: AppGroupConfig.themeOverrideKey)
+            }
+        }
+    }
+
+    func showToast(_ msg: String, isError: Bool = false) {
+        toastMessage = msg
+        isErrorToast = isError
+    }
+
+    func loadAll() async {
+        await loadPrinters()
+        await loadJobs()
+    }
+
+    func loadPrinters() async {
+        loadingPrinters = true
+        defer { loadingPrinters = false }
+        do {
+            let list = try await api.getPrinters(onlyEnabled: false)
+            printers = list
+            if settings.printerId == nil || !enabledPrinters.contains(where: { $0.id == settings.printerId }) {
+                if let def = enabledPrinters.first(where: { $0.isDefault }) ?? enabledPrinters.first {
+                    settings.printerId = def.id
+                    settings.paperSize = def.defaultPaperSize
+                }
+            }
+        } catch {
+            showToast(error.localizedDescription, isError: true)
+        }
+    }
+
+    func loadJobs() async {
+        loadingJobs = true
+        defer { loadingJobs = false }
+        do {
+            jobs = try await api.getJobs()
+        } catch {
+            showToast(error.localizedDescription, isError: true)
+        }
+    }
+
+    func syncPrinters() async {
+        do {
+            let res = try await api.syncPrinters()
+            showToast(res.message)
+            await loadPrinters()
+        } catch {
+            showToast(error.localizedDescription, isError: true)
+        }
+    }
+
+    func testPrinter(_ printer: RegisteredPrinter) async {
+        do {
+            let res = try await api.testPrinter(id: printer.id)
+            showToast(res.message)
+        } catch {
+            showToast(error.localizedDescription, isError: true)
+        }
+    }
+
+    func deletePrinter(_ printer: RegisteredPrinter) async {
+        do {
+            try await api.deletePrinter(id: printer.id)
+            printers.removeAll { $0.id == printer.id }
+            showToast("پرینتر حذف شد")
+        } catch {
+            showToast(error.localizedDescription, isError: true)
+        }
+    }
+
+    func uploadFiles(_ files: [LocalPickedFile]) async {
+        guard !files.isEmpty else { return }
+        uploading = true
+        defer { uploading = false }
+
+        do {
+            let results = try await api.uploadFilesBatch(files)
+            var added = 0
+            for item in results {
+                if item.success, let file = item.file {
+                    if !uploadedFiles.contains(where: { $0.fileId == file.fileId }) {
+                        uploadedFiles.append(file)
+                        if activePreviewFileId == nil {
+                            activePreviewFileId = file.fileId
+                        }
+                        added += 1
+                    }
+                } else if let err = item.error {
+                    showToast("خطا در \(item.fileName): \(err)", isError: true)
+                }
+            }
+
+            if added > 0 {
+                showToast("\(added) فایل آماده چاپ شد")
+                if let active = activePreviewFile {
+                    await loadPreviewIfNeeded(for: active)
+                }
+            }
+        } catch {
+            showToast(error.localizedDescription, isError: true)
+        }
+    }
+
+    func loadPreviewIfNeeded(for file: UploadInspectResponse) async {
+        guard file.previewAvailable, previewPdfCache[file.fileId] == nil else { return }
+        if let data = try? await api.fetchPreviewPdfData(previewUrlPath: file.previewUrl) {
+            previewPdfCache[file.fileId] = data
+        }
+    }
+
+    func removeFile(_ fileId: String) {
+        uploadedFiles.removeAll { $0.fileId == fileId }
+        previewPdfCache.removeValue(forKey: fileId)
+        if activePreviewFileId == fileId {
+            activePreviewFileId = uploadedFiles.first?.fileId
+        }
+    }
+
+    func clearFiles() {
+        uploadedFiles.removeAll()
+        previewPdfCache.removeAll()
+        activePreviewFileId = nil
+    }
+
+    func consumeSharedInbox() async {
+        let incoming = AppGroupConfig.consumeInboxFiles()
+        if !incoming.isEmpty {
+            await uploadFiles(incoming)
+        }
+    }
+
+    func submitPrint(pageRange: String) async -> Bool {
+        guard let printer = selectedPrinter, !uploadedFiles.isEmpty else { return false }
+        submitting = true
+        defer { submitting = false }
+
+        do {
+            let created = try await api.createBatchJobs(
+                CreateBatchPrintJobsRequest(
+                    fileIds: uploadedFiles.map(\.fileId),
+                    printerId: printer.id,
+                    copies: settings.copies,
+                    pageRange: pageRange.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : pageRange.trimmingCharacters(in: .whitespacesAndNewlines),
+                    orientation: settings.orientation,
+                    paperSize: settings.paperSize,
+                    colorMode: printer.supportsColor ? settings.colorMode : "Grayscale",
+                    duplexMode: printer.supportsDuplex ? settings.duplexMode : "Simplex",
+                    scaleMode: settings.scaleMode,
+                    flipMode: settings.flipMode
+                )
+            )
+            showToast("\(created.count) فایل به صف چاپ ارسال شد")
+            clearFiles()
+            await loadJobs()
+            return true
+        } catch {
+            showToast(error.localizedDescription, isError: true)
+            return false
+        }
+    }
+
+    func reprintJob(_ job: PrintJob) async {
+        do {
+            _ = try await api.reprintJob(id: job.id)
+            showToast("دوباره به صف چاپ ارسال شد")
+            await loadJobs()
+        } catch {
+            showToast(error.localizedDescription, isError: true)
+        }
+    }
+
+    func cancelJob(_ job: PrintJob) async {
+        do {
+            try await api.cancelJob(id: job.id)
+            await loadJobs()
+        } catch {
+            showToast(error.localizedDescription, isError: true)
+        }
+    }
+
+    func deleteJob(_ job: PrintJob) async {
+        do {
+            try await api.deleteJob(id: job.id)
+            jobs.removeAll { $0.id == job.id }
+        } catch {
+            showToast(error.localizedDescription, isError: true)
+        }
+    }
+}
