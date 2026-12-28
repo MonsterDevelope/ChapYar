@@ -28,6 +28,7 @@ struct ChapYarAppleApp: App {
             RootContainerView()
                 .environmentObject(store)
                 .environment(\.layoutDirection, .rightToLeft)
+                .environment(\.font, .chapYar(15))
                 .preferredColorScheme(store.themeOverride)
                 .tint(ChapYarColors.orangePrimary)
                 .onOpenURL { url in

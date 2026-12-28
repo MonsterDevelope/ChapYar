@@ -7,6 +7,12 @@ enum ChapYarColors {
     static let orangeSoft = Color(red: 1.0, green: 0.929, blue: 0.835)      // #FFEDD5
 }
 
+extension Font {
+    static func chapYar(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
+        .custom("Digikala New", size: size).weight(weight)
+    }
+}
+
 struct LiquidGlassCardModifier: ViewModifier {
     var cornerRadius: CGFloat = 20
 
