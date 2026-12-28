@@ -6,7 +6,7 @@ struct PrintScreenView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.colorScheme) private var colorScheme
 
-    let onPrinted: () -> Unit
+    let onPrinted: () -> Void
 
     @State private var showFileImporter = false
     @State private var settingsExpanded = false
