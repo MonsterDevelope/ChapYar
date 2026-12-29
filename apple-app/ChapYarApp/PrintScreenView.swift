@@ -20,7 +20,6 @@ struct PrintScreenView: View {
                     fileSectionCard
                         .frame(maxWidth: .infinity)
                     VStack(spacing: 14) {
-                        quickPrinterPill
                         settingsDrawerCard
                         submitPrintButton
                     }
@@ -30,7 +29,9 @@ struct PrintScreenView: View {
             } else {
                 // iPhone compact vertical layout
                 VStack(spacing: 14) {
-                    quickPrinterPill
+                    if !store.uploadedFiles.isEmpty {
+                        digitalSheetCounterCard
+                    }
                     fileSectionCard
                     settingsDrawerCard
                 }
@@ -58,60 +59,40 @@ struct PrintScreenView: View {
         }
     }
 
-    // MARK: - Quick 1-Tap Printer Switch Pill
-    private var quickPrinterPill: some View {
-        Menu {
-            if store.enabledPrinters.isEmpty {
-                Text("پرینتر فعالی یافت نشد")
-            } else {
-                ForEach(store.enabledPrinters) { p in
-                    Button {
-                        ChapYarHaptics.light()
-                        store.settings.printerId = p.id
-                        store.settings.paperSize = p.defaultPaperSize
-                    } label: {
-                        Label(
-                            "\(p.displayName) — \(p.liveStatus)",
-                            systemImage: p.id == store.selectedPrinter?.id ? "checkmark.circle.fill" : "printer"
-                        )
-                    }
-                }
+    // MARK: - High-Contrast Digital Sheet Counter (inspired by reference readout pill)
+    private var digitalSheetCounterCard: some View {
+        let isDark = colorScheme == .dark
+        let bg = isDark ? Color.white : ChapYarColors.digitalDisplayBg
+        let fg = isDark ? ChapYarColors.digitalDisplayBg : Color.white
+        let sub = isDark ? ChapYarColors.digitalDisplayBg.opacity(0.68) : Color.white.opacity(0.72)
+
+        return HStack(alignment: .center) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("مجموع چاپ آماده")
+                    .font(.chapYar(11.5, weight: .semibold))
+                    .foregroundStyle(sub)
+                Text("\(store.uploadedFiles.count) فایل • \(store.totalPagesReadyRaw) صفحه × \(store.settings.copies) نسخه")
+                    .font(.chapYar(12, weight: .medium))
+                    .foregroundStyle(sub)
             }
-        } label: {
-            HStack(spacing: 10) {
-                Image(systemName: "printer.fill")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(ChapYarColors.orangePrimary)
-                    .frame(width: 32, height: 32)
-                    .background(ChapYarColors.orangePrimary.opacity(0.14), in: Circle())
 
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("پرینتر مقصد")
-                        .font(.chapYar(10.5, weight: .medium))
-                        .foregroundStyle(.secondary)
-                    Text(store.selectedPrinter?.displayName ?? "انتخاب پرینتر...")
-                        .font(.chapYar(13.5, weight: .bold))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                }
+            Spacer()
 
-                Spacer()
-
-                if let printer = store.selectedPrinter {
-                    Circle()
-                        .fill(printer.isOffline ? Color.red : Color.green)
-                        .frame(width: 8, height: 8)
-                }
-
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.secondary)
+            HStack(alignment: .lastTextBaseline, spacing: 5) {
+                Text("\(store.totalSheetsToPrint)")
+                    .font(.chapYar(30, weight: .heavy))
+                    .monospacedDigit()
+                    .foregroundStyle(fg)
+                Text("برگ")
+                    .font(.chapYar(13, weight: .bold))
+                    .foregroundStyle(ChapYarColors.orangeLight)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 9)
-            .standardAppleCard(cornerRadius: 16)
         }
-        .buttonStyle(.plain)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 14)
+        .background(bg, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .shadow(color: Color.black.opacity(isDark ? 0.25 : 0.14), radius: 12, x: 0, y: 6)
+        .transition(.opacity.combined(with: .scale(scale: 0.96)))
     }
 
     // MARK: - 1. File Picker & Native PDFKit Preview

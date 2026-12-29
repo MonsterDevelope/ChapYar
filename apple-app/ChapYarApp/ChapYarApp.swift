@@ -56,6 +56,7 @@ struct RootContainerView: View {
     @Namespace private var tabNamespace
     @State private var activeTab: ChapYarTab = .print
     @State private var showServerSheet = false
+    @State private var showPrinterSwitcher = false
     @State private var showSplash = true
 
     var body: some View {
@@ -92,6 +93,18 @@ struct RootContainerView: View {
             ServerSettingsSheet()
                 .environmentObject(store)
                 .environment(\.layoutDirection, .rightToLeft)
+        }
+        .sheet(isPresented: $showPrinterSwitcher) {
+            PrinterSwitcherSheet(onOpenServer: {
+                showPrinterSwitcher = false
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                    showServerSheet = true
+                }
+            })
+            .environmentObject(store)
+            .environment(\.layoutDirection, .rightToLeft)
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
         }
         .task {
             // Immediate non-blocking startup
@@ -148,7 +161,8 @@ struct RootContainerView: View {
                     title: activeTab == .print ? "چاپ‌یار" : activeTab.rawValue,
                     store: store,
                     currentScheme: currentScheme,
-                    onOpenServer: { showServerSheet = true }
+                    onOpenServer: { showServerSheet = true },
+                    onOpenPrinterSwitcher: { showPrinterSwitcher = true }
                 )
             }
 
@@ -172,7 +186,8 @@ struct RootContainerView: View {
                     title: "چاپ‌یار",
                     store: store,
                     currentScheme: currentScheme,
-                    onOpenServer: { showServerSheet = true }
+                    onOpenServer: { showServerSheet = true },
+                    onOpenPrinterSwitcher: { showPrinterSwitcher = true }
                 )
             }
             .tabItem { Label(ChapYarTab.print.rawValue, systemImage: ChapYarTab.print.icon) }
@@ -184,7 +199,8 @@ struct RootContainerView: View {
                         title: "صف چاپ",
                         store: store,
                         currentScheme: currentScheme,
-                        onOpenServer: { showServerSheet = true }
+                        onOpenServer: { showServerSheet = true },
+                        onOpenPrinterSwitcher: { showPrinterSwitcher = true }
                     )
             }
             .tabItem { Label(ChapYarTab.queue.rawValue, systemImage: ChapYarTab.queue.icon) }
@@ -197,7 +213,8 @@ struct RootContainerView: View {
                         title: "پرینترها",
                         store: store,
                         currentScheme: currentScheme,
-                        onOpenServer: { showServerSheet = true }
+                        onOpenServer: { showServerSheet = true },
+                        onOpenPrinterSwitcher: { showPrinterSwitcher = true }
                     )
             }
             .tabItem { Label(ChapYarTab.printers.rawValue, systemImage: ChapYarTab.printers.icon) }
@@ -423,16 +440,18 @@ private struct DetachedCircleGlassModifier: ViewModifier {
     }
 }
 
-/// Official Apple Liquid Glass Navigation Chrome: clean single connection pill + theme toggle.
+/// Official Apple Liquid Glass Navigation Chrome with warm ambient orange glow from top
+/// and centered floating printer capsule selector (inspired by Apple's Locations header pill).
 private struct AppNavigationChromeModifier: ViewModifier {
     let title: String
     @ObservedObject var store: ChapYarStore
     let currentScheme: ColorScheme
     let onOpenServer: () -> Void
+    let onOpenPrinterSwitcher: () -> Void
 
     func body(content: Content) -> some View {
         content
-            .background(ChapYarColors.groupedBackground.ignoresSafeArea())
+            .background(AmbientOrangeBackground())
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.large)
             .toolbar {
@@ -441,14 +460,36 @@ private struct AppNavigationChromeModifier: ViewModifier {
                         ChapYarHaptics.light()
                         onOpenServer()
                     } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: connectionIcon)
-                                .font(.system(size: 12, weight: .semibold))
-                            Text(connectionText)
-                                .font(.chapYar(12, weight: .semibold))
-                        }
+                        Image(systemName: connectionIcon)
+                            .font(.system(size: 14, weight: .semibold))
                     }
                     .tint(connectionBadgeTint)
+                    .accessibilityLabel(connectionText)
+                }
+
+                ToolbarItem(placement: .principal) {
+                    Button {
+                        ChapYarHaptics.light()
+                        onOpenPrinterSwitcher()
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "printer.fill")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundStyle(ChapYarColors.orangePrimary)
+                            Text(store.selectedPrinter?.displayName ?? "انتخاب پرینتر")
+                                .font(.chapYar(12.5, weight: .bold))
+                                .lineLimit(1)
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 9.5, weight: .bold))
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .foregroundStyle(.primary)
+                        .frame(maxWidth: 195)
+                        .liquidGlassCapsule(interactive: true)
+                    }
+                    .buttonStyle(.plain)
                 }
 
                 ToolbarItem(placement: .topBarTrailing) {
@@ -494,9 +535,110 @@ private extension View {
         title: String,
         store: ChapYarStore,
         currentScheme: ColorScheme,
-        onOpenServer: @escaping () -> Void
+        onOpenServer: @escaping () -> Void,
+        onOpenPrinterSwitcher: @escaping () -> Void
     ) -> some View {
-        modifier(AppNavigationChromeModifier(title: title, store: store, currentScheme: currentScheme, onOpenServer: onOpenServer))
+        modifier(
+            AppNavigationChromeModifier(
+                title: title,
+                store: store,
+                currentScheme: currentScheme,
+                onOpenServer: onOpenServer,
+                onOpenPrinterSwitcher: onOpenPrinterSwitcher
+            )
+        )
+    }
+}
+
+private struct PrinterSwitcherSheet: View {
+    @EnvironmentObject private var store: ChapYarStore
+    @Environment(\.dismiss) private var dismiss
+    let onOpenServer: () -> Void
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("پرینترهای متصل") {
+                    if store.enabledPrinters.isEmpty {
+                        Text("پرینتر فعالی یافت نشد.")
+                            .font(.chapYar(14))
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(store.enabledPrinters) { printer in
+                            let selected = printer.id == store.selectedPrinter?.id
+                            Button {
+                                ChapYarHaptics.light()
+                                store.settings.printerId = printer.id
+                                store.settings.paperSize = printer.defaultPaperSize
+                                dismiss()
+                            } label: {
+                                HStack(spacing: 12) {
+                                    Image(systemName: "printer.fill")
+                                        .font(.system(size: 16, weight: .bold))
+                                        .foregroundStyle(selected ? .white : ChapYarColors.orangePrimary)
+                                        .frame(width: 36, height: 36)
+                                        .background(
+                                            selected ? ChapYarColors.orangePrimary : ChapYarColors.orangePrimary.opacity(0.14),
+                                            in: Circle()
+                                        )
+
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(printer.displayName)
+                                            .font(.chapYar(14.5, weight: .bold))
+                                            .foregroundStyle(.primary)
+                                        HStack(spacing: 5) {
+                                            Circle()
+                                                .fill(printer.isOffline ? Color.red : Color.green)
+                                                .frame(width: 7, height: 7)
+                                            Text("\(printer.liveStatus) • \(printer.defaultPaperSize)")
+                                                .font(.chapYar(12))
+                                                .foregroundStyle(.secondary)
+                                        }
+                                    }
+
+                                    Spacer()
+
+                                    if selected {
+                                        Image(systemName: "checkmark")
+                                            .font(.system(size: 14, weight: .bold))
+                                            .foregroundStyle(ChapYarColors.orangePrimary)
+                                    }
+                                }
+                                .padding(.vertical, 3)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+
+                Section {
+                    Button {
+                        ChapYarHaptics.medium()
+                        Task { await store.syncPrinters() }
+                    } label: {
+                        Label("همگام‌سازی پرینترهای ویندوز", systemImage: "arrow.triangle.2.circlepath")
+                            .font(.chapYar(14, weight: .semibold))
+                            .foregroundStyle(ChapYarColors.orangePrimary)
+                    }
+
+                    Button {
+                        onOpenServer()
+                    } label: {
+                        Label("تنظیمات آدرس سرور", systemImage: "network")
+                            .font(.chapYar(14, weight: .medium))
+                            .foregroundStyle(.primary)
+                    }
+                }
+            }
+            .navigationTitle("انتخاب پرینتر")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("بستن") { dismiss() }
+                        .font(.chapYar(14))
+                }
+            }
+        }
     }
 }
 

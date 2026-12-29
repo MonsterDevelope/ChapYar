@@ -29,6 +29,37 @@ enum ChapYarColors {
     static let groupedBackground = Color(UIColor.systemGroupedBackground)
     static let cardSurface = Color(UIColor.secondarySystemGroupedBackground)
     static let innerSurface = Color(UIColor.tertiarySystemGroupedBackground)
+    static let digitalDisplayBg = Color(red: 0.055, green: 0.075, blue: 0.125) // Deep obsidian like reference counter
+}
+
+/// Soft ambient warm-orange glow fading downward from the top (inspired by Apple Liquid Glass dashboard).
+struct AmbientOrangeBackground: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            ChapYarColors.groupedBackground
+                .ignoresSafeArea()
+
+            LinearGradient(
+                colors: colorScheme == .dark
+                    ? [
+                        Color(red: 0.24, green: 0.13, blue: 0.06),
+                        Color(red: 0.14, green: 0.10, blue: 0.09).opacity(0.65),
+                        Color.clear
+                    ]
+                    : [
+                        Color(red: 1.0, green: 0.87, blue: 0.74),
+                        Color(red: 1.0, green: 0.94, blue: 0.88).opacity(0.75),
+                        Color.clear
+                    ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .frame(height: 300)
+            .ignoresSafeArea(edges: .top)
+        }
+    }
 }
 
 extension Font {
@@ -50,8 +81,9 @@ struct StandardAppleCardModifier: ViewModifier {
             )
             .overlay(
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.75)
+                    .strokeBorder(Color.primary.opacity(0.055), lineWidth: 0.75)
             )
+            .shadow(color: Color.black.opacity(0.035), radius: 10, x: 0, y: 4)
     }
 }
 

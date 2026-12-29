@@ -47,6 +47,8 @@ final class ChapYarStore: ObservableObject {
     }
 
     private let api = ChapYarApiClient()
+    private var previousJobStatuses: [String: String] = [:]
+    private var hasLoadedJobsOnce = false
 
     var enabledPrinters: [RegisteredPrinter] {
         printers.filter { $0.isEnabled }
@@ -62,6 +64,83 @@ final class ChapYarStore: ObservableObject {
 
     var activeJobsCount: Int {
         jobs.filter { $0.status == "Queued" || $0.status == "Converting" || $0.status == "Printing" }.count
+    }
+
+    var totalPagesReadyRaw: Int {
+        uploadedFiles.reduce(0) { $0 + $1.pageCount }
+    }
+
+    var totalSheetsToPrint: Int {
+        totalPagesReadyRaw * max(1, settings.copies)
+    }
+
+    var totalJobsToday: Int {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        let today = formatter.string(from: Date())
+        return jobs.filter { $0.createdAt.hasPrefix(today) }.count
+    }
+
+    struct CategoryStat: Identifiable {
+        let id: String
+        let label: String
+        let count: Int
+        let ratio: Double
+    }
+
+    var categoryStats: [CategoryStat] {
+        guard !jobs.isEmpty else { return [] }
+        let order: [(key: String, label: String)] = [
+            ("PDF", "PDF"),
+            ("Office", "آفیس"),
+            ("Image", "تصویر"),
+            ("CAD", "AutoCAD"),
+            ("Text", "متن")
+        ]
+        var counts: [String: Int] = [:]
+        for job in jobs {
+            counts[job.detectedCategory, default: 0] += 1
+        }
+        let maxCount = max(1, counts.values.max() ?? 1)
+        return order.compactMap { item in
+            let c = counts[item.key] ?? 0
+            guard c > 0 else { return nil }
+            return CategoryStat(id: item.key, label: item.label, count: c, ratio: Double(c) / Double(maxCount))
+        }
+    }
+
+    struct DailyJobPoint: Identifiable {
+        let id: String
+        let label: String
+        let count: Int
+    }
+
+    var last7DaysPoints: [DailyJobPoint] {
+        let cal = Calendar(identifier: .gregorian)
+        let keyFmt = DateFormatter()
+        keyFmt.calendar = cal
+        keyFmt.locale = Locale(identifier: "en_US_POSIX")
+        keyFmt.dateFormat = "yyyy-MM-dd"
+
+        let labelFmt = DateFormatter()
+        labelFmt.calendar = Calendar(identifier: .persian)
+        labelFmt.locale = Locale(identifier: "fa_IR")
+        labelFmt.dateFormat = "MM/dd"
+
+        var bucket: [String: Int] = [:]
+        for job in jobs {
+            let prefix = String(job.createdAt.prefix(10))
+            bucket[prefix, default: 0] += 1
+        }
+
+        let today = Date()
+        return (0..<7).reversed().compactMap { offset in
+            guard let day = cal.date(byAdding: .day, value: -offset, to: today) else { return nil }
+            let key = keyFmt.string(from: day)
+            return DailyJobPoint(id: key, label: labelFmt.string(from: day), count: bucket[key] ?? 0)
+        }
     }
 
     func setThemeOverride(_ next: ColorScheme?, osScheme: ColorScheme) {
@@ -113,7 +192,53 @@ final class ChapYarStore: ObservableObject {
         loadingJobs = true
         defer { loadingJobs = false }
         do {
-            jobs = try await api.getJobs()
+            let fetched = try await api.getJobs()
+
+            // Trigger haptic feedback for every job that newly enters Printing / Completed / Failed
+            if hasLoadedJobsOnce {
+                var printingCount = 0
+                var completedCount = 0
+                var failedCount = 0
+
+                for job in fetched {
+                    let prev = previousJobStatuses[job.id]
+                    if prev != job.status {
+                        switch job.status {
+                        case "Printing":
+                            printingCount += 1
+                        case "Completed":
+                            if prev == "Printing" || prev == "Queued" || prev == "Converting" {
+                                completedCount += 1
+                            }
+                        case "Failed":
+                            if prev != nil {
+                                failedCount += 1
+                            }
+                        default:
+                            break
+                        }
+                    }
+                }
+
+                if printingCount > 0 {
+                    for idx in 0..<min(printingCount, 5) {
+                        if idx > 0 {
+                            try? await Task.sleep(nanoseconds: 140_000_000)
+                        }
+                        ChapYarHaptics.medium()
+                    }
+                }
+                if completedCount > 0 {
+                    ChapYarHaptics.success()
+                }
+                if failedCount > 0 {
+                    ChapYarHaptics.warning()
+                }
+            }
+
+            previousJobStatuses = Dictionary(uniqueKeysWithValues: fetched.map { ($0.id, $0.status) })
+            hasLoadedJobsOnce = true
+            jobs = fetched
             isServerConnected = true
         } catch {
             if !silent {
