@@ -1,0 +1,35 @@
+workflows:
+  chapyar-apple-ios:
+    name: ChapYar Apple (iPhone & iPad SwiftUI)
+    max_build_duration: 20
+    instance_type: mac_mini_m2
+    environment:
+      xcode: latest
+    scripts:
+      - name: Install XcodeGen
+        script: brew install xcodegen
+      - name: Generate Xcode project
+        script: |
+          cd apple-app
+          xcodegen generate
+      - name: Build SwiftUI App & Share Extension (Unsigned IPA)
+        script: |
+          cd apple-app
+          xcodebuild \
+            -project ChapYarApple.xcodeproj \
+            -scheme ChapYar \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+      - name: Package IPA
+        script: |
+          cd apple-app
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/ChapYar.app Payload/
+          zip -r ChapYar-SwiftUI-iPhone-iPad.ipa Payload
+    artifacts:
+      - apple-app/ChapYar-SwiftUI-iPhone-iPad.ipa
