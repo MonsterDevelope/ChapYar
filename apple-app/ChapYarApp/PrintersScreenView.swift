@@ -8,16 +8,16 @@ struct PrintersScreenView: View {
             VStack(spacing: 12) {
                 HStack {
                     Text("مدیریت پرینترها")
-                        .font(.system(size: 18, weight: .heavy))
+                        .font(.chapYar(18, weight: .heavy))
                     Spacer()
                     Button {
                         Task { await store.syncPrinters() }
                     } label: {
                         Label("همگام‌سازی", systemImage: "arrow.triangle.2.circlepath")
-                            .font(.system(size: 12, weight: .bold))
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 7)
-                            .background(ChapYarColors.orangePrimary, in: Capsule())
+                            .font(.chapYar(12, weight: .bold))
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                            .liquidGlassProminent(tint: ChapYarColors.orangePrimary)
                             .foregroundStyle(.white)
                     }
                     .buttonStyle(.plain)
@@ -59,10 +59,10 @@ struct PrintersScreenView: View {
                                     Task { await store.testPrinter(printer) }
                                 } label: {
                                     Label("تست پرینت", systemImage: "checkmark.seal")
-                                        .font(.system(size: 12, weight: .semibold))
+                                        .font(.chapYar(12, weight: .semibold))
                                         .padding(.horizontal, 12)
                                         .padding(.vertical, 6)
-                                        .background(Color.primary.opacity(0.06), in: Capsule())
+                                        .liquidGlassCapsule(interactive: true)
                                 }
                                 .buttonStyle(.plain)
 

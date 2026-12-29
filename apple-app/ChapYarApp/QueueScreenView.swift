@@ -8,16 +8,16 @@ struct QueueScreenView: View {
             VStack(spacing: 12) {
                 HStack {
                     Text("صف چاپ و تاریخچه")
-                        .font(.system(size: 18, weight: .heavy))
+                        .font(.chapYar(18, weight: .heavy))
                     Spacer()
                     Button {
                         Task { await store.loadJobs() }
                     } label: {
                         Label("بروزرسانی", systemImage: "arrow.clockwise")
-                            .font(.system(size: 12, weight: .semibold))
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 7)
-                            .liquidGlassCapsule()
+                            .font(.chapYar(12, weight: .semibold))
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                            .liquidGlassCapsule(interactive: true)
                     }
                     .buttonStyle(.plain)
                 }
