@@ -161,6 +161,7 @@ struct RootContainerView: View {
     }
 
     // MARK: - iPad Layout: Native TabView Sidebar Adaptable
+    @ViewBuilder
     private var iPadLayout: some View {
         let tabs = TabView(selection: $activeTab) {
             NavigationStack {

@@ -22,6 +22,7 @@ extension Font {
 struct StandardAppleCardModifier: ViewModifier {
     var cornerRadius: CGFloat = 18
 
+    @ViewBuilder
     func body(content: Content) -> some View {
         content
             .background(
@@ -39,6 +40,7 @@ struct StandardAppleCardModifier: ViewModifier {
 struct LiquidGlassCapsuleModifier: ViewModifier {
     var interactive: Bool = false
 
+    @ViewBuilder
     func body(content: Content) -> some View {
         #if compiler(>=6.2)
         if #available(iOS 26.0, *) {
@@ -80,6 +82,7 @@ struct LiquidGlassCapsuleModifier: ViewModifier {
 struct LiquidGlassProminentButtonModifier: ViewModifier {
     var tint: Color
 
+    @ViewBuilder
     func body(content: Content) -> some View {
         #if compiler(>=6.2)
         if #available(iOS 26.0, *) {
