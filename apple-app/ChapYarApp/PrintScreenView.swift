@@ -178,7 +178,7 @@ struct PrintScreenView: View {
             }
         }
         .padding(16)
-        .liquidGlassCard()
+        .standardAppleCard(cornerRadius: 20)
     }
 
     // MARK: - 2. Collapsible Settings Drawer (Collapsed by default, saved in UserDefaults)
@@ -294,7 +294,7 @@ struct PrintScreenView: View {
             }
         }
         .padding(16)
-        .liquidGlassCard()
+        .standardAppleCard(cornerRadius: 20)
     }
 
     // MARK: - 3. High-contrast Print Button (Black in Light Mode, Crisp White in Dark Mode)
@@ -321,7 +321,7 @@ struct PrintScreenView: View {
             }
             .frame(maxWidth: .infinity)
             .frame(height: 52)
-            .background(bg, in: Capsule())
+            .liquidGlassProminent(tint: bg)
             .foregroundStyle(fg)
             .opacity(disabled ? 0.5 : 1.0)
         }

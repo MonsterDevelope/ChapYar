@@ -92,7 +92,7 @@ struct QueueScreenView: View {
                             }
                         }
                         .padding(14)
-                        .liquidGlassCard(cornerRadius: 18)
+                        .standardAppleCard(cornerRadius: 18)
                     }
                 }
             }

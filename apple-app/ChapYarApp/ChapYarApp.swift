@@ -1,16 +1,16 @@
 import SwiftUI
 
 enum ChapYarTab: String, CaseIterable, Identifiable {
-    case queue = "صف چاپ"
     case print = "ارسال چاپ"
+    case queue = "صف چاپ"
     case printers = "پرینترها"
 
     var id: String { rawValue }
 
     var icon: String {
         switch self {
-        case .queue: return "list.bullet.rectangle.portrait"
         case .print: return "printer.fill"
+        case .queue: return "list.bullet.rectangle.portrait"
         case .printers: return "server.rack"
         }
     }
@@ -90,7 +90,7 @@ struct RootContainerView: View {
                 await store.consumeSharedInbox()
                 await store.loadAll()
             }
-            try? await Task.sleep(nanoseconds: 300_000_000)
+            try? await Task.sleep(nanoseconds: 280_000_000)
             withAnimation(.easeOut(duration: 0.25)) {
                 showSplash = false
             }
@@ -157,6 +157,8 @@ struct RootContainerView: View {
     }
 }
 
+/// Official Apple Liquid Glass Navigation Chrome: transparent floating bar over grouped content,
+/// letting the system render native Liquid Glass toolbar pills and edge-to-edge scrolling.
 private struct AppNavigationChromeModifier: ViewModifier {
     let title: String
     @ObservedObject var store: ChapYarStore
@@ -165,43 +167,26 @@ private struct AppNavigationChromeModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .background(
-                LinearGradient(
-                    colors: currentScheme == .dark
-                        ? [Color(red: 0.06, green: 0.09, blue: 0.16), Color(red: 0.11, green: 0.09, blue: 0.08)]
-                        : [Color(red: 0.96, green: 0.97, blue: 0.99), Color(red: 1.0, green: 0.96, blue: 0.92)],
-                    startPoint: .topTrailing,
-                    endPoint: .bottomLeading
-                )
-                .ignoresSafeArea()
-            )
+            .background(ChapYarColors.groupedBackground.ignoresSafeArea())
             .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(
-                LinearGradient(
-                    colors: [ChapYarColors.orangeLight, ChapYarColors.orangePrimary, ChapYarColors.orangeDark],
-                    startPoint: .topTrailing,
-                    endPoint: .bottomLeading
-                ),
-                for: .navigationBar
-            )
-            .toolbarBackground(.visible, for: .navigationBar)
-            .toolbarColorScheme(.dark, for: .navigationBar)
+            .navigationBarTitleDisplayMode(.large)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    HStack(spacing: 5) {
-                        Circle()
-                            .fill(connectionDotColor)
-                            .frame(width: 8, height: 8)
-                        Text(connectionText)
-                            .font(.chapYar(11, weight: .semibold))
-                            .foregroundStyle(.white)
+                    Button(action: onOpenServer) {
+                        HStack(spacing: 5) {
+                            Circle()
+                                .fill(connectionDotColor)
+                                .frame(width: 7, height: 7)
+                            Text(connectionText)
+                                .font(.chapYar(12, weight: .semibold))
+                        }
                     }
+                    .tint(connectionBadgeTint)
                 }
+
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Button(action: onOpenServer) {
                         Image(systemName: "network")
-                            .foregroundStyle(.white)
                     }
                     Button {
                         withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
@@ -209,7 +194,6 @@ private struct AppNavigationChromeModifier: ViewModifier {
                         }
                     } label: {
                         Image(systemName: currentScheme == .dark ? "sun.max.fill" : "moon.fill")
-                            .foregroundStyle(.white)
                     }
                 }
             }
@@ -217,17 +201,25 @@ private struct AppNavigationChromeModifier: ViewModifier {
 
     private var connectionDotColor: Color {
         switch store.isServerConnected {
-        case true: return Color(red: 0.52, green: 0.98, blue: 0.62)
-        case false: return Color(red: 1.0, green: 0.85, blue: 0.35)
-        case nil: return Color.white.opacity(0.75)
+        case true: return .green
+        case false: return .red
+        case nil: return ChapYarColors.orangePrimary
+        }
+    }
+
+    private var connectionBadgeTint: Color {
+        switch store.isServerConnected {
+        case true: return .primary
+        case false: return .red
+        case nil: return ChapYarColors.orangePrimary
         }
     }
 
     private var connectionText: String {
         switch store.isServerConnected {
         case true: return "\(store.enabledPrinters.count) پرینتر"
-        case false: return "آفلاین"
-        case nil: return "..."
+        case false: return "عدم اتصال"
+        case nil: return "در حال بررسی"
         }
     }
 }
@@ -248,7 +240,7 @@ private struct SplashOverlayView: View {
 
     var body: some View {
         ZStack {
-            Color(UIColor.systemBackground).ignoresSafeArea()
+            ChapYarColors.groupedBackground.ignoresSafeArea()
             VStack(spacing: 14) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 26, style: .continuous)
