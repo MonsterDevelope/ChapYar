@@ -58,6 +58,8 @@ struct RootContainerView: View {
     @State private var showServerSheet = false
     @State private var showPrinterSwitcher = false
     @State private var showSplash = true
+    @State private var bottomSafeInset: CGFloat = 34
+    @State private var tabBarWidth: CGFloat = 260
 
     var body: some View {
         ZStack {
@@ -154,7 +156,7 @@ struct RootContainerView: View {
                             removal: .opacity.combined(with: .scale(scale: 0.97))
                         )
                     )
-                    .safeAreaPadding(.bottom, 84)
+                    .safeAreaPadding(.bottom, 64)
                 }
                 .animation(.spring(response: 0.34, dampingFraction: 0.84), value: activeTab)
                 .appNavigationChrome(
@@ -166,9 +168,22 @@ struct RootContainerView: View {
                 )
             }
 
-            liquidGlassBottomBarWithDetachedPrint
-                .padding(.horizontal, 16)
-                .padding(.bottom, 6)
+            VStack(spacing: 0) {
+                Spacer(minLength: 0)
+                liquidGlassBottomBarWithDetachedPrint
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, bottomSafeInset > 20 ? 20 : 12)
+            }
+            .ignoresSafeArea(.all, edges: .bottom)
+        }
+        .background {
+            GeometryReader { geo in
+                Color.clear
+                    .onAppear { bottomSafeInset = geo.safeAreaInsets.bottom }
+                    .onChange(of: geo.safeAreaInsets.bottom) { _, newValue in
+                        bottomSafeInset = newValue
+                    }
+            }
         }
     }
 
@@ -255,67 +270,82 @@ struct RootContainerView: View {
     }
 
     private var bottomBarRow: some View {
-        HStack(spacing: 12) {
-            // Compact Liquid Glass Capsule with 3 clean icons & interactive drag scrubbing (strictly 54pt tall)
-            HStack(spacing: 4) {
+        HStack(spacing: 10) {
+            // Standard Apple iOS 26 Floating Liquid Glass Tab Bar (62pt tall, full width, icon + compact label)
+            HStack(spacing: 0) {
                 ForEach(ChapYarTab.allCases) { tab in
                     let selected = activeTab == tab
                     Button {
                         selectTab(tab)
                     } label: {
-                        Image(systemName: tab.icon)
-                            .font(.system(size: 19, weight: selected ? .bold : .regular))
-                            .frame(width: 64, height: 44)
-                            .foregroundStyle(
-                                selected
-                                ? AnyShapeStyle(
-                                    LinearGradient(
-                                        colors: [ChapYarColors.orangePrimary, ChapYarColors.orangeLight],
-                                        startPoint: .top,
-                                        endPoint: .bottom
-                                    )
-                                )
-                                : AnyShapeStyle(Color.primary)
-                            )
-                            .overlay(alignment: .topTrailing) {
-                                if tab == .queue && store.activeJobsCount > 0 {
-                                    Circle()
-                                        .fill(ChapYarColors.orangePrimary)
-                                        .frame(width: 8, height: 8)
-                                        .overlay(
-                                            Circle().strokeBorder(Color.white, lineWidth: 1.5)
-                                        )
-                                        .offset(x: -14, y: 7)
-                                }
-                            }
-                            .background {
-                                if selected {
-                                    Capsule()
-                                        .fill(
-                                            LinearGradient(
-                                                colors: [ChapYarColors.orangeLight.opacity(0.28), ChapYarColors.orangePrimary.opacity(0.16)],
-                                                startPoint: .top,
-                                                endPoint: .bottom
+                        VStack(spacing: 2) {
+                            Image(systemName: tab.icon)
+                                .font(.system(size: 19, weight: selected ? .semibold : .regular))
+                                .frame(height: 22)
+                                .overlay(alignment: .topTrailing) {
+                                    if tab == .queue && store.activeJobsCount > 0 {
+                                        Circle()
+                                            .fill(ChapYarColors.orangePrimary)
+                                            .frame(width: 7, height: 7)
+                                            .overlay(
+                                                Circle().strokeBorder(Color.white, lineWidth: 1.2)
                                             )
-                                        )
-                                        .matchedGeometryEffect(id: "activeTabPill", in: tabNamespace)
+                                            .offset(x: -4, y: -1)
+                                    }
                                 }
+
+                            Text(tab.rawValue)
+                                .font(.chapYar(10, weight: selected ? .bold : .medium))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 54)
+                        .foregroundStyle(
+                            selected
+                            ? AnyShapeStyle(
+                                LinearGradient(
+                                    colors: [ChapYarColors.orangePrimary, ChapYarColors.orangeLight],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            )
+                            : AnyShapeStyle(Color.primary)
+                        )
+                        .background {
+                            if selected {
+                                Capsule()
+                                    .fill(
+                                        currentScheme == .dark
+                                        ? Color.white.opacity(0.14)
+                                        : ChapYarColors.orangePrimary.opacity(0.15)
+                                    )
+                                    .matchedGeometryEffect(id: "activeTabPill", in: tabNamespace)
                             }
-                            .contentShape(Capsule())
+                        }
+                        .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(tab.rawValue)
                 }
             }
-            .padding(5)
-            .frame(height: 54)
-            .fixedSize(horizontal: true, vertical: true)
+            .padding(4)
+            .frame(maxWidth: .infinity)
+            .frame(height: 62)
+            .background {
+                GeometryReader { geo in
+                    Color.clear
+                        .onAppear { tabBarWidth = max(1, geo.size.width) }
+                        .onChange(of: geo.size.width) { _, newWidth in
+                            tabBarWidth = max(1, newWidth)
+                        }
+                }
+            }
             .contentShape(Capsule())
             .gesture(
                 DragGesture(minimumDistance: 10, coordinateSpace: .local)
                     .onChanged { value in
-                        let totalWidth: CGFloat = 210 // 3*64 + 2*4 + 2*5
-                        let ratio = max(0, min(0.999, value.location.x / totalWidth))
+                        let ratio = max(0, min(0.999, value.location.x / max(1, tabBarWidth)))
                         let orderedTabs: [ChapYarTab] = layoutDirection == .rightToLeft ? Array(ChapYarTab.allCases.reversed()) : ChapYarTab.allCases
                         let idx = Int(ratio * CGFloat(orderedTabs.count))
                         let targetTab = orderedTabs[idx]
@@ -324,10 +354,10 @@ struct RootContainerView: View {
             )
             .liquidGlassCapsule(interactive: true)
 
-            // Detached Liquid Glass Orange Circular "ارسال به پرینتر" Button with File Count Badge
+            // Detached Liquid Glass Orange Circular "ارسال به پرینتر" Button matching 62pt bar height
             detachedPrintCircleButton
         }
-        .frame(height: 54)
+        .frame(height: 62)
         .frame(maxWidth: .infinity)
     }
 
@@ -358,11 +388,11 @@ struct RootContainerView: View {
                         .tint(.white)
                 } else {
                     Image(systemName: "printer.fill")
-                        .font(.system(size: 20, weight: .semibold))
+                        .font(.system(size: 22, weight: .semibold))
                         .foregroundStyle(.white)
                 }
             }
-            .frame(width: 54, height: 54)
+            .frame(width: 62, height: 62)
             .modifier(DetachedCircleGlassModifier(isOrangeActive: ready))
             .overlay(alignment: .topTrailing) {
                 if fileCount > 0 {
@@ -380,7 +410,7 @@ struct RootContainerView: View {
                         .transition(.scale.combined(with: .opacity))
                 }
             }
-            .scaleEffect(ready ? 1.05 : 1.0)
+            .scaleEffect(ready ? 1.04 : 1.0)
             .animation(.spring(response: 0.32, dampingFraction: 0.72), value: ready)
             .animation(.spring(response: 0.28, dampingFraction: 0.75), value: fileCount)
         }
