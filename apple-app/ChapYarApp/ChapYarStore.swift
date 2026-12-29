@@ -13,6 +13,7 @@ final class ChapYarStore: ObservableObject {
     @Published var loadingJobs = false
     @Published var uploading = false
     @Published var submitting = false
+    @Published var customPageRange = ""
     @Published var isServerConnected: Bool? = nil // nil = checking, true = online, false = offline
     @Published var toastMessage: String? = nil
     @Published var isErrorToast = false
@@ -205,6 +206,14 @@ final class ChapYarStore: ObservableObject {
         if !incoming.isEmpty {
             await uploadFiles(incoming)
         }
+    }
+
+    var canSubmitPrint: Bool {
+        selectedPrinter != nil && !uploadedFiles.isEmpty && !uploading && !submitting
+    }
+
+    func submitPrint() async -> Bool {
+        await submitPrint(pageRange: customPageRange)
     }
 
     func submitPrint(pageRange: String) async -> Bool {

@@ -19,7 +19,7 @@ final class ChapYarApiClient {
 
     init() {
         let config = URLSessionConfiguration.default
-        config.timeoutIntervalForRequest = 6
+        config.timeoutIntervalForRequest = 4
         config.timeoutIntervalForResource = 90
         self.session = URLSession(configuration: config)
     }

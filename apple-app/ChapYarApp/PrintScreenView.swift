@@ -11,7 +11,6 @@ struct PrintScreenView: View {
     @State private var showFileImporter = false
     @State private var settingsExpanded = false
     @State private var showPreview = true
-    @State private var customPageRange = ""
 
     var body: some View {
         ScrollView {
@@ -20,11 +19,13 @@ struct PrintScreenView: View {
                 HStack(alignment: .top, spacing: 18) {
                     fileSectionCard
                         .frame(maxWidth: .infinity)
-                    VStack(spacing: 14) {
-                        settingsDrawerCard
-                        submitPrintButton
+                    if sizeClass == .regular {
+                        VStack(spacing: 14) {
+                            settingsDrawerCard
+                            submitPrintButton
+                        }
+                        .frame(width: 390)
                     }
-                    .frame(width: 390)
                 }
                 .padding(20)
             } else {
@@ -32,7 +33,6 @@ struct PrintScreenView: View {
                 VStack(spacing: 14) {
                     fileSectionCard
                     settingsDrawerCard
-                    submitPrintButton
                 }
                 .padding(16)
             }
@@ -255,7 +255,7 @@ struct PrintScreenView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Label("محدوده صفحات (خالی = همه)", systemImage: "text.book.closed")
                             .font(.system(size: 13, weight: .semibold))
-                        TextField("1-3, 5", text: $customPageRange)
+                        TextField("1-3, 5", text: $store.customPageRange)
                             .environment(\.layoutDirection, .leftToRight)
                             .padding(.horizontal, 14)
                             .padding(.vertical, 9)
@@ -305,7 +305,7 @@ struct PrintScreenView: View {
 
         return Button {
             Task {
-                if await store.submitPrint(pageRange: customPageRange) {
+                if await store.submitPrint() {
                     onPrinted()
                 }
             }
