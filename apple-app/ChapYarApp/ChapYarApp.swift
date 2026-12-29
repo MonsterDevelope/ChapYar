@@ -229,7 +229,7 @@ struct RootContainerView: View {
 
     private var bottomBarRow: some View {
         HStack(spacing: 10) {
-            // Main Liquid Glass Capsule with 3 Tabs
+            // Main Liquid Glass Capsule with 3 clean icons (matching Apple Liquid Glass tab bar style)
             HStack(spacing: 4) {
                 ForEach(ChapYarTab.allCases) { tab in
                     let selected = activeTab == tab
@@ -243,23 +243,36 @@ struct RootContainerView: View {
                         ZStack {
                             if selected {
                                 Capsule()
-                                    .fill(ChapYarColors.orangePrimary.opacity(0.18))
+                                    .fill(
+                                        LinearGradient(
+                                            colors: [ChapYarColors.orangeLight.opacity(0.28), ChapYarColors.orangePrimary.opacity(0.16)],
+                                            startPoint: .top,
+                                            endPoint: .bottom
+                                        )
+                                    )
                                     .matchedGeometryEffect(id: "activeTabPill", in: tabNamespace)
                             }
 
-                            VStack(spacing: 2) {
-                                Image(systemName: tab.icon)
-                                    .font(.system(size: 16, weight: selected ? .bold : .medium))
-                                Text(tab.rawValue)
-                                    .font(.chapYar(10.5, weight: selected ? .bold : .medium))
-                            }
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 8)
-                            .foregroundStyle(selected ? ChapYarColors.orangePrimary : .primary)
+                            Image(systemName: tab.icon)
+                                .font(.system(size: 20, weight: selected ? .bold : .regular))
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 46)
+                                .foregroundStyle(
+                                    selected
+                                    ? AnyShapeStyle(
+                                        LinearGradient(
+                                            colors: [ChapYarColors.orangePrimary, ChapYarColors.orangeLight],
+                                            startPoint: .top,
+                                            endPoint: .bottom
+                                        )
+                                    )
+                                    : AnyShapeStyle(Color.primary)
+                                )
                         }
                         .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel(tab.rawValue)
                 }
             }
             .padding(5)
