@@ -20,7 +20,6 @@ enum ChapYarTab: String, CaseIterable, Identifiable {
 @main
 struct ChapYarAppleApp: App {
     @StateObject private var store = ChapYarStore()
-    @Environment(\.colorScheme) private var osColorScheme
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
@@ -38,7 +37,10 @@ struct ChapYarAppleApp: App {
                 }
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .active {
-                        Task { await store.consumeSharedInbox() }
+                        Task {
+                            await store.consumeSharedInbox()
+                            await store.loadPrinters(silent: true)
+                        }
                     }
                 }
         }
@@ -50,6 +52,7 @@ struct RootContainerView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.colorScheme) private var currentScheme
 
+    @Namespace private var tabNamespace
     @State private var activeTab: ChapYarTab = .print
     @State private var showServerSheet = false
     @State private var showSplash = true
@@ -74,7 +77,7 @@ struct RootContainerView: View {
 
             if showSplash {
                 SplashOverlayView()
-                    .transition(.opacity.combined(with: .scale(scale: 1.04)))
+                    .transition(.opacity.combined(with: .scale(scale: 1.03)))
                     .zIndex(99)
             }
 
@@ -100,26 +103,33 @@ struct RootContainerView: View {
                 .environment(\.layoutDirection, .rightToLeft)
         }
         .task {
-            await store.consumeSharedInbox()
-            await store.loadAll()
-            try? await Task.sleep(nanoseconds: 450_000_000)
-            withAnimation(.easeOut(duration: 0.32)) {
+            // 1. Start background server/printer check & shared inbox immediately without blocking UI
+            Task {
+                await store.consumeSharedInbox()
+                await store.loadAll()
+            }
+
+            // 2. Dismiss splash quickly (~0.3s) so app never hangs on startup
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            withAnimation(.easeOut(duration: 0.28)) {
                 showSplash = false
             }
         }
     }
 
-    // MARK: - iPhone Layout (Liquid Glass Header + Floating Capsule Nav)
+    // MARK: - iPhone Layout (Full Orange Header + Animated Floating Liquid Glass Capsule)
     private var iPhoneLayout: some View {
-        VStack(spacing: 0) {
-            topHeaderBar
-            tabContent
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-        .safeAreaInset(edge: .bottom) {
-            floatingCapsuleNav
+        ZStack(alignment: .bottom) {
+            VStack(spacing: 0) {
+                orangeHeaderBar
+                tabContent
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .safeAreaPadding(.bottom, 82)
+            }
+
+            floatingLiquidGlassCapsuleNav
                 .padding(.horizontal, 18)
-                .padding(.bottom, 8)
+                .padding(.bottom, 6)
         }
     }
 
@@ -160,27 +170,33 @@ struct RootContainerView: View {
         }
     }
 
-    private var topHeaderBar: some View {
+    // Full vibrant orange header extending cleanly into status bar safe area
+    private var orangeHeaderBar: some View {
         HStack {
             HStack(spacing: 10) {
                 RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: [ChapYarColors.orangePrimary, ChapYarColors.orangeDark],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                    .frame(width: 36, height: 36)
+                    .fill(Color.white.opacity(0.22))
+                    .frame(width: 38, height: 38)
                     .overlay(
                         Image(systemName: "printer.fill")
-                            .font(.system(size: 16, weight: .bold))
+                            .font(.system(size: 17, weight: .bold))
                             .foregroundStyle(.white)
                     )
 
-                Text("چاپ‌یار")
-                    .font(.system(size: 19, weight: .heavy))
-                    .foregroundStyle(ChapYarColors.orangePrimary)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("چاپ‌یار")
+                        .font(.chapYar(20, weight: .heavy))
+                        .foregroundStyle(.white)
+
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(connectionDotColor)
+                            .frame(width: 7, height: 7)
+                        Text(connectionText)
+                            .font(.chapYar(11, weight: .medium))
+                            .foregroundStyle(Color.white.opacity(0.9))
+                    }
+                }
             }
 
             Spacer()
@@ -191,10 +207,10 @@ struct RootContainerView: View {
                 } label: {
                     Image(systemName: "network")
                         .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(.white)
                         .frame(width: 36, height: 36)
-                        .liquidGlassCapsule()
+                        .background(Color.white.opacity(0.2), in: Circle())
                 }
-                .foregroundStyle(.primary)
 
                 Button {
                     withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
@@ -203,62 +219,105 @@ struct RootContainerView: View {
                 } label: {
                     Image(systemName: currentScheme == .dark ? "sun.max.fill" : "moon.fill")
                         .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(.white)
                         .frame(width: 36, height: 36)
-                        .liquidGlassCapsule()
+                        .background(Color.white.opacity(0.2), in: Circle())
                 }
-                .foregroundStyle(ChapYarColors.orangePrimary)
             }
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .background(.ultraThinMaterial)
+        .padding(.vertical, 12)
+        .background(
+            LinearGradient(
+                colors: [ChapYarColors.orangeLight, ChapYarColors.orangePrimary, ChapYarColors.orangeDark],
+                startPoint: .topTrailing,
+                endPoint: .bottomLeading
+            )
+            .ignoresSafeArea(edges: .top)
+        )
+        .shadow(color: ChapYarColors.orangeDark.opacity(0.28), radius: 10, x: 0, y: 4)
     }
 
-    private var floatingCapsuleNav: some View {
-        HStack(spacing: 6) {
+    private var connectionDotColor: Color {
+        switch store.isServerConnected {
+        case true: return Color(red: 0.52, green: 0.98, blue: 0.62)
+        case false: return Color(red: 1.0, green: 0.85, blue: 0.35)
+        case nil: return Color.white.opacity(0.75)
+        }
+    }
+
+    private var connectionText: String {
+        switch store.isServerConnected {
+        case true: return "\(store.enabledPrinters.count) پرینتر متصل"
+        case false: return "عدم اتصال به سرور"
+        case nil: return "در حال بررسی..."
+        }
+    }
+
+    private var floatingLiquidGlassCapsuleNav: some View {
+        HStack(spacing: 4) {
             ForEach(ChapYarTab.allCases) { tab in
                 let selected = activeTab == tab
                 Button {
-                    withAnimation(.spring(response: 0.32, dampingFraction: 0.78)) {
+                    withAnimation(.spring(response: 0.36, dampingFraction: 0.72, blendDuration: 0.15)) {
                         activeTab = tab
                     }
-                    if tab == .queue { Task { await store.loadJobs() } }
-                    if tab == .printers { Task { await store.loadPrinters() } }
+                    if tab == .queue { Task { await store.loadJobs(silent: true) } }
+                    if tab == .printers { Task { await store.loadPrinters(silent: true) } }
                 } label: {
-                    VStack(spacing: 3) {
-                        Image(systemName: tab.icon)
-                            .font(.system(size: 17, weight: selected ? .bold : .medium))
-                        Text(tab.rawValue)
-                            .font(.system(size: 11, weight: selected ? .bold : .medium))
+                    ZStack {
+                        if selected {
+                            Capsule()
+                                .fill(
+                                    LinearGradient(
+                                        colors: [ChapYarColors.orangeLight, ChapYarColors.orangePrimary],
+                                        startPoint: .top,
+                                        endPoint: .bottom
+                                    )
+                                )
+                                .matchedGeometryEffect(id: "activeTabPill", in: tabNamespace)
+                                .shadow(color: ChapYarColors.orangePrimary.opacity(0.35), radius: 8, x: 0, y: 4)
+                        }
+
+                        VStack(spacing: 3) {
+                            Image(systemName: tab.icon)
+                                .font(.system(size: 16, weight: selected ? .bold : .medium))
+                                .scaleEffect(selected ? 1.08 : 1.0)
+                            Text(tab.rawValue)
+                                .font(.chapYar(11, weight: selected ? .bold : .medium))
+                        }
+                        .padding(.vertical, 9)
+                        .frame(maxWidth: .infinity)
+                        .foregroundStyle(selected ? .white : .secondary)
                     }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 9)
-                    .background(
-                        Capsule()
-                            .fill(selected ? ChapYarColors.orangePrimary : Color.clear)
-                    )
-                    .foregroundStyle(selected ? .white : .secondary)
+                    .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
             }
         }
-        .padding(6)
-        .frame(maxWidth: 400)
-        .liquidGlassCapsule()
+        .padding(5)
+        .frame(maxWidth: 380)
+        .liquidGlassCapsule(interactive: true)
     }
 
     @ViewBuilder
     private var tabContent: some View {
-        switch activeTab {
-        case .print:
-            PrintScreenView(onPrinted: {
-                withAnimation { activeTab = .queue }
-            })
-        case .queue:
-            QueueScreenView()
-        case .printers:
-            PrintersScreenView()
+        Group {
+            switch activeTab {
+            case .print:
+                PrintScreenView(onPrinted: {
+                    withAnimation(.spring(response: 0.36, dampingFraction: 0.75)) {
+                        activeTab = .queue
+                    }
+                })
+            case .queue:
+                QueueScreenView()
+            case .printers:
+                PrintersScreenView()
+            }
         }
+        .transition(.opacity.combined(with: .scale(scale: 0.985)))
+        .id(activeTab)
     }
 }
 
@@ -268,39 +327,37 @@ private struct SplashOverlayView: View {
     var body: some View {
         ZStack {
             Color(UIColor.systemBackground).ignoresSafeArea()
-            VStack(spacing: 16) {
+            VStack(spacing: 14) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 26, style: .continuous)
                         .stroke(ChapYarColors.orangePrimary.opacity(0.35), lineWidth: 2)
-                        .frame(width: 94, height: 94)
-                        .scaleEffect(pulse ? 1.18 : 0.94)
+                        .frame(width: 92, height: 92)
+                        .scaleEffect(pulse ? 1.16 : 0.94)
                         .opacity(pulse ? 0 : 0.9)
 
                     RoundedRectangle(cornerRadius: 22, style: .continuous)
                         .fill(
                             LinearGradient(
-                                colors: [ChapYarColors.orangePrimary, ChapYarColors.orangeDark],
+                                colors: [ChapYarColors.orangeLight, ChapYarColors.orangeDark],
                                 startPoint: .topLeading,
                                 endPoint: .bottomTrailing
                             )
                         )
-                        .frame(width: 78, height: 78)
+                        .frame(width: 76, height: 76)
                         .overlay(
                             Image(systemName: "printer.fill")
-                                .font(.system(size: 34, weight: .bold))
+                                .font(.system(size: 32, weight: .bold))
                                 .foregroundStyle(.white)
                         )
-                        .shadow(color: ChapYarColors.orangePrimary.opacity(0.35), radius: 18, y: 8)
+                        .shadow(color: ChapYarColors.orangePrimary.opacity(0.35), radius: 16, y: 8)
                 }
                 Text("چاپ‌یار")
-                    .font(.system(size: 24, weight: .heavy))
+                    .font(.chapYar(24, weight: .heavy))
                     .foregroundStyle(ChapYarColors.orangePrimary)
-                ProgressView()
-                    .tint(ChapYarColors.orangePrimary)
             }
         }
         .onAppear {
-            withAnimation(.easeOut(duration: 1.2).repeatForever(autoreverses: false)) {
+            withAnimation(.easeOut(duration: 1.0).repeatForever(autoreverses: false)) {
                 pulse = true
             }
         }
@@ -316,7 +373,7 @@ private struct ToastBannerView: View {
             Image(systemName: isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
                 .foregroundStyle(isError ? .red : ChapYarColors.orangePrimary)
             Text(message)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.chapYar(13, weight: .semibold))
                 .lineLimit(2)
         }
         .padding(.horizontal, 16)

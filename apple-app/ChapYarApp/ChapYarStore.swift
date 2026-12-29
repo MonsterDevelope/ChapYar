@@ -13,6 +13,7 @@ final class ChapYarStore: ObservableObject {
     @Published var loadingJobs = false
     @Published var uploading = false
     @Published var submitting = false
+    @Published var isServerConnected: Bool? = nil // nil = checking, true = online, false = offline
     @Published var toastMessage: String? = nil
     @Published var isErrorToast = false
 
@@ -76,16 +77,19 @@ final class ChapYarStore: ObservableObject {
     }
 
     func loadAll() async {
-        await loadPrinters()
-        await loadJobs()
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { await self.loadPrinters(silent: true) }
+            group.addTask { await self.loadJobs(silent: true) }
+        }
     }
 
-    func loadPrinters() async {
+    func loadPrinters(silent: Bool = false) async {
         loadingPrinters = true
         defer { loadingPrinters = false }
         do {
             let list = try await api.getPrinters(onlyEnabled: false)
             printers = list
+            isServerConnected = true
             if settings.printerId == nil || !enabledPrinters.contains(where: { $0.id == settings.printerId }) {
                 if let def = enabledPrinters.first(where: { $0.isDefault }) ?? enabledPrinters.first {
                     settings.printerId = def.id
@@ -93,17 +97,23 @@ final class ChapYarStore: ObservableObject {
                 }
             }
         } catch {
-            showToast(error.localizedDescription, isError: true)
+            isServerConnected = false
+            if !silent {
+                showToast(error.localizedDescription, isError: true)
+            }
         }
     }
 
-    func loadJobs() async {
+    func loadJobs(silent: Bool = false) async {
         loadingJobs = true
         defer { loadingJobs = false }
         do {
             jobs = try await api.getJobs()
+            isServerConnected = true
         } catch {
-            showToast(error.localizedDescription, isError: true)
+            if !silent {
+                showToast(error.localizedDescription, isError: true)
+            }
         }
     }
 
