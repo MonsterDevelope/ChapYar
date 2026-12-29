@@ -229,8 +229,8 @@ struct RootContainerView: View {
     }
 
     private var bottomBarRow: some View {
-        HStack(spacing: 10) {
-            // Main Liquid Glass Capsule with 3 clean icons (matching Apple Liquid Glass tab bar style)
+        HStack(spacing: 12) {
+            // Compact Liquid Glass Capsule with 3 clean icons (does NOT stretch full screen)
             HStack(spacing: 4) {
                 ForEach(ChapYarTab.allCases) { tab in
                     let selected = activeTab == tab
@@ -255,9 +255,8 @@ struct RootContainerView: View {
                             }
 
                             Image(systemName: tab.icon)
-                                .font(.system(size: 20, weight: selected ? .bold : .regular))
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 46)
+                                .font(.system(size: 19, weight: selected ? .bold : .regular))
+                                .frame(width: 60, height: 44)
                                 .foregroundStyle(
                                     selected
                                     ? AnyShapeStyle(
@@ -279,9 +278,10 @@ struct RootContainerView: View {
             .padding(5)
             .liquidGlassCapsule(interactive: true)
 
-            // Detached Circular "ارسال به پرینتر" Button (Orange when active/ready, like Apple's detached Search pill)
+            // Detached Liquid Glass Orange Circular "ارسال به پرینتر" Button
             detachedPrintCircleButton
         }
+        .frame(maxWidth: .infinity)
     }
 
     private var detachedPrintCircleButton: some View {
@@ -307,16 +307,16 @@ struct RootContainerView: View {
             ZStack {
                 if store.submitting {
                     ProgressView()
-                        .tint(ready ? .white : .primary)
+                        .tint(.white)
                 } else {
                     Image(systemName: "printer.fill")
                         .font(.system(size: 20, weight: .semibold))
-                        .foregroundStyle(ready ? .white : .primary)
+                        .foregroundStyle(.white)
                 }
             }
-            .frame(width: 56, height: 56)
+            .frame(width: 54, height: 54)
             .modifier(DetachedCircleGlassModifier(isOrangeActive: ready))
-            .scaleEffect(ready ? 1.04 : 1.0)
+            .scaleEffect(ready ? 1.05 : 1.0)
             .animation(.spring(response: 0.32, dampingFraction: 0.72), value: ready)
         }
         .buttonStyle(.plain)
@@ -327,14 +327,14 @@ struct RootContainerView: View {
 private struct DetachedCircleGlassModifier: ViewModifier {
     let isOrangeActive: Bool
 
+    @ViewBuilder
     func body(content: Content) -> some View {
         #if compiler(>=6.2)
         if #available(iOS 26.0, *) {
-            if isOrangeActive {
-                content.glassEffect(.regular.tint(ChapYarColors.orangePrimary).interactive(), in: Circle())
-            } else {
-                content.glassEffect(.regular.interactive(), in: Circle())
-            }
+            content.glassEffect(
+                .regular.tint(ChapYarColors.orangePrimary.opacity(isOrangeActive ? 0.95 : 0.68)).interactive(),
+                in: Circle()
+            )
         } else {
             fallbackCircle(content)
         }
@@ -345,35 +345,33 @@ private struct DetachedCircleGlassModifier: ViewModifier {
 
     @ViewBuilder
     private func fallbackCircle(_ content: Content) -> some View {
-        if isOrangeActive {
-            content
-                .background(
+        content
+            .background(
+                ZStack {
+                    Circle().fill(.ultraThinMaterial)
+                    Circle().fill(
+                        LinearGradient(
+                            colors: [
+                                ChapYarColors.orangeLight.opacity(isOrangeActive ? 0.92 : 0.68),
+                                ChapYarColors.orangePrimary.opacity(isOrangeActive ? 0.95 : 0.72)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                }
+            )
+            .overlay(
+                Circle().strokeBorder(
                     LinearGradient(
-                        colors: [ChapYarColors.orangeLight, ChapYarColors.orangePrimary],
+                        colors: [Color.white.opacity(0.75), Color.white.opacity(0.22)],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     ),
-                    in: Circle()
+                    lineWidth: 1.15
                 )
-                .overlay(
-                    Circle().strokeBorder(Color.white.opacity(0.55), lineWidth: 1)
-                )
-                .shadow(color: ChapYarColors.orangePrimary.opacity(0.42), radius: 14, x: 0, y: 6)
-        } else {
-            content
-                .background(.ultraThinMaterial, in: Circle())
-                .overlay(
-                    Circle().strokeBorder(
-                        LinearGradient(
-                            colors: [Color.white.opacity(0.75), Color.white.opacity(0.2)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
-                        lineWidth: 1.1
-                    )
-                )
-                .shadow(color: Color.black.opacity(0.12), radius: 14, x: 0, y: 6)
-        }
+            )
+            .shadow(color: ChapYarColors.orangePrimary.opacity(isOrangeActive ? 0.42 : 0.25), radius: 14, x: 0, y: 6)
     }
 }
 
