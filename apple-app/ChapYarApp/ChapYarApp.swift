@@ -230,7 +230,7 @@ struct RootContainerView: View {
 
     private var bottomBarRow: some View {
         HStack(spacing: 12) {
-            // Compact Liquid Glass Capsule with 3 clean icons (does NOT stretch full screen)
+            // Compact Liquid Glass Capsule with 3 clean icons (strictly 54pt tall)
             HStack(spacing: 4) {
                 ForEach(ChapYarTab.allCases) { tab in
                     let selected = activeTab == tab
@@ -241,46 +241,48 @@ struct RootContainerView: View {
                         if tab == .queue { Task { await store.loadJobs(silent: true) } }
                         if tab == .printers { Task { await store.loadPrinters(silent: true) } }
                     } label: {
-                        ZStack {
-                            if selected {
-                                Capsule()
-                                    .fill(
-                                        LinearGradient(
-                                            colors: [ChapYarColors.orangeLight.opacity(0.28), ChapYarColors.orangePrimary.opacity(0.16)],
-                                            startPoint: .top,
-                                            endPoint: .bottom
-                                        )
+                        Image(systemName: tab.icon)
+                            .font(.system(size: 19, weight: selected ? .bold : .regular))
+                            .frame(width: 64, height: 44)
+                            .foregroundStyle(
+                                selected
+                                ? AnyShapeStyle(
+                                    LinearGradient(
+                                        colors: [ChapYarColors.orangePrimary, ChapYarColors.orangeLight],
+                                        startPoint: .top,
+                                        endPoint: .bottom
                                     )
-                                    .matchedGeometryEffect(id: "activeTabPill", in: tabNamespace)
-                            }
-
-                            Image(systemName: tab.icon)
-                                .font(.system(size: 19, weight: selected ? .bold : .regular))
-                                .frame(width: 60, height: 44)
-                                .foregroundStyle(
-                                    selected
-                                    ? AnyShapeStyle(
-                                        LinearGradient(
-                                            colors: [ChapYarColors.orangePrimary, ChapYarColors.orangeLight],
-                                            startPoint: .top,
-                                            endPoint: .bottom
-                                        )
-                                    )
-                                    : AnyShapeStyle(Color.primary)
                                 )
-                        }
-                        .contentShape(Capsule())
+                                : AnyShapeStyle(Color.primary)
+                            )
+                            .background {
+                                if selected {
+                                    Capsule()
+                                        .fill(
+                                            LinearGradient(
+                                                colors: [ChapYarColors.orangeLight.opacity(0.28), ChapYarColors.orangePrimary.opacity(0.16)],
+                                                startPoint: .top,
+                                                endPoint: .bottom
+                                            )
+                                        )
+                                        .matchedGeometryEffect(id: "activeTabPill", in: tabNamespace)
+                                }
+                            }
+                            .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(tab.rawValue)
                 }
             }
             .padding(5)
+            .frame(height: 54)
+            .fixedSize(horizontal: true, vertical: true)
             .liquidGlassCapsule(interactive: true)
 
             // Detached Liquid Glass Orange Circular "ارسال به پرینتر" Button
             detachedPrintCircleButton
         }
+        .frame(height: 54)
         .frame(maxWidth: .infinity)
     }
 
