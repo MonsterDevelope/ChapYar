@@ -19,18 +19,18 @@ struct PrintScreenView: View {
                 HStack(alignment: .top, spacing: 18) {
                     fileSectionCard
                         .frame(maxWidth: .infinity)
-                    if sizeClass == .regular {
-                        VStack(spacing: 14) {
-                            settingsDrawerCard
-                            submitPrintButton
-                        }
-                        .frame(width: 390)
+                    VStack(spacing: 14) {
+                        quickPrinterPill
+                        settingsDrawerCard
+                        submitPrintButton
                     }
+                    .frame(width: 390)
                 }
                 .padding(20)
             } else {
                 // iPhone compact vertical layout
                 VStack(spacing: 14) {
+                    quickPrinterPill
                     fileSectionCard
                     settingsDrawerCard
                 }
@@ -58,23 +58,95 @@ struct PrintScreenView: View {
         }
     }
 
+    // MARK: - Quick 1-Tap Printer Switch Pill
+    private var quickPrinterPill: some View {
+        Menu {
+            if store.enabledPrinters.isEmpty {
+                Text("پرینتر فعالی یافت نشد")
+            } else {
+                ForEach(store.enabledPrinters) { p in
+                    Button {
+                        ChapYarHaptics.light()
+                        store.settings.printerId = p.id
+                        store.settings.paperSize = p.defaultPaperSize
+                    } label: {
+                        Label(
+                            "\(p.displayName) — \(p.liveStatus)",
+                            systemImage: p.id == store.selectedPrinter?.id ? "checkmark.circle.fill" : "printer"
+                        )
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "printer.fill")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(ChapYarColors.orangePrimary)
+                    .frame(width: 32, height: 32)
+                    .background(ChapYarColors.orangePrimary.opacity(0.14), in: Circle())
+
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("پرینتر مقصد")
+                        .font(.chapYar(10.5, weight: .medium))
+                        .foregroundStyle(.secondary)
+                    Text(store.selectedPrinter?.displayName ?? "انتخاب پرینتر...")
+                        .font(.chapYar(13.5, weight: .bold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                }
+
+                Spacer()
+
+                if let printer = store.selectedPrinter {
+                    Circle()
+                        .fill(printer.isOffline ? Color.red : Color.green)
+                        .frame(width: 8, height: 8)
+                }
+
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .standardAppleCard(cornerRadius: 16)
+        }
+        .buttonStyle(.plain)
+    }
+
     // MARK: - 1. File Picker & Native PDFKit Preview
     private var fileSectionCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Label("۱. انتخاب فایل‌ها و پیش‌نمایش", systemImage: "doc.badge.plus")
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.chapYar(15, weight: .bold))
                     .foregroundStyle(ChapYarColors.orangePrimary)
                 Spacer()
                 if !store.uploadedFiles.isEmpty {
-                    Button("افزودن") { showFileImporter = true }
-                        .font(.system(size: 12, weight: .bold))
-                        .buttonStyle(.bordered)
-                        .clipShape(Capsule())
+                    Button {
+                        ChapYarHaptics.light()
+                        showFileImporter = true
+                    } label: {
+                        Text("افزودن")
+                            .font(.chapYar(12, weight: .bold))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(ChapYarColors.orangePrimary.opacity(0.14), in: Capsule())
+                            .foregroundStyle(ChapYarColors.orangePrimary)
+                    }
+                    .buttonStyle(.plain)
 
-                    Button("پاک کردن") { store.clearFiles() }
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.red)
+                    Button {
+                        ChapYarHaptics.warning()
+                        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                            store.clearFiles()
+                        }
+                    } label: {
+                        Text("پاک کردن")
+                            .font(.chapYar(12, weight: .semibold))
+                            .foregroundStyle(.red)
+                    }
+                    .buttonStyle(.plain)
                 }
             }
 
@@ -82,13 +154,14 @@ struct PrintScreenView: View {
                 VStack(spacing: 8) {
                     ProgressView().tint(ChapYarColors.orangePrimary)
                     Text("در حال شناسایی فایل‌ها و آماده‌سازی پیش‌نمایش...")
-                        .font(.system(size: 13))
+                        .font(.chapYar(13))
                         .foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 24)
             } else if store.uploadedFiles.isEmpty {
                 Button {
+                    ChapYarHaptics.light()
                     showFileImporter = true
                 } label: {
                     VStack(spacing: 8) {
@@ -96,10 +169,10 @@ struct PrintScreenView: View {
                             .font(.system(size: 30))
                             .foregroundStyle(ChapYarColors.orangePrimary)
                         Text("یک یا چند فایل را انتخاب کنید")
-                            .font(.system(size: 14, weight: .bold))
+                            .font(.chapYar(14, weight: .bold))
                             .foregroundStyle(.primary)
                         Text("PDF • آفیس • AutoCAD • عکس (HEIC/JPG/PNG) • TXT")
-                            .font(.system(size: 11))
+                            .font(.chapYar(11))
                             .foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity)
@@ -120,15 +193,18 @@ struct PrintScreenView: View {
                                 .foregroundStyle(ChapYarColors.orangePrimary)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(file.fileName)
-                                    .font(.system(size: 13, weight: .semibold))
+                                    .font(.chapYar(13, weight: .semibold))
                                     .lineLimit(1)
                                 Text("\(file.detectedCategory) • \(file.pageCount) صفحه")
-                                    .font(.system(size: 11))
+                                    .font(.chapYar(11))
                                     .foregroundStyle(.secondary)
                             }
                             Spacer()
                             Button {
-                                store.removeFile(file.fileId)
+                                ChapYarHaptics.light()
+                                withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) {
+                                    store.removeFile(file.fileId)
+                                }
                             } label: {
                                 Image(systemName: "xmark.circle.fill")
                                     .foregroundStyle(.secondary)
@@ -143,6 +219,7 @@ struct PrintScreenView: View {
                         )
                         .contentShape(Rectangle())
                         .onTapGesture {
+                            ChapYarHaptics.light()
                             store.activePreviewFileId = file.fileId
                             Task { await store.loadPreviewIfNeeded(for: file) }
                         }
@@ -152,10 +229,11 @@ struct PrintScreenView: View {
                 if let active = store.activePreviewFile, active.previewAvailable {
                     HStack {
                         Button {
+                            ChapYarHaptics.light()
                             withAnimation { showPreview.toggle() }
                         } label: {
                             Label(showPreview ? "مخفی کردن پیش‌نمایش" : "نمایش پیش‌نمایش", systemImage: showPreview ? "eye.slash" : "eye")
-                                .font(.system(size: 12, weight: .semibold))
+                                .font(.chapYar(12, weight: .semibold))
                         }
                         Spacer()
                     }
@@ -185,6 +263,7 @@ struct PrintScreenView: View {
     private var settingsDrawerCard: some View {
         VStack(alignment: .leading, spacing: 0) {
             Button {
+                ChapYarHaptics.light()
                 withAnimation(.spring(response: 0.34, dampingFraction: 0.82)) {
                     settingsExpanded.toggle()
                 }
@@ -192,11 +271,11 @@ struct PrintScreenView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 4) {
                         Label("۲. تنظیمات چاپ", systemImage: "slider.horizontal.3")
-                            .font(.system(size: 15, weight: .bold))
+                            .font(.chapYar(15, weight: .bold))
                             .foregroundStyle(ChapYarColors.orangePrimary)
 
-                        Text("\(store.selectedPrinter?.displayName ?? "بدون پرینتر") • \(store.settings.copies) نسخه • \(store.settings.paperSize) • \(store.settings.colorMode == "Grayscale" ? "سیاه‌وسفید" : "رنگی")")
-                            .font(.system(size: 11.5))
+                        Text("\(store.settings.copies) نسخه • \(store.settings.paperSize) • \(store.settings.colorMode == "Grayscale" ? "سیاه‌وسفید" : "رنگی") • \(store.settings.duplexMode == "Simplex" ? "یک‌رو" : "دورو")")
+                            .font(.chapYar(11.5))
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                     }
@@ -215,48 +294,19 @@ struct PrintScreenView: View {
                 VStack(alignment: .leading, spacing: 14) {
                     Divider().padding(.top, 12)
 
-                    // Printer Picker
-                    VStack(alignment: .leading, spacing: 6) {
-                        Label("پرینتر مقصد", systemImage: "printer")
-                            .font(.system(size: 13, weight: .semibold))
-                        Menu {
-                            ForEach(store.enabledPrinters) { p in
-                                Button {
-                                    store.settings.printerId = p.id
-                                    store.settings.paperSize = p.defaultPaperSize
-                                } label: {
-                                    Text("\(p.displayName) (\(p.liveStatus))")
-                                }
-                            }
-                        } label: {
-                            HStack {
-                                Text(store.selectedPrinter?.displayName ?? "انتخاب پرینتر...")
-                                    .foregroundStyle(.primary)
-                                Spacer()
-                                Image(systemName: "chevron.up.chevron.down")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 10)
-                            .background(Color.primary.opacity(0.05), in: Capsule())
-                        }
-                    }
-
-                    // Copies & Paper Size
-                    HStack {
-                        Stepper(value: $store.settings.copies, in: 1...200) {
-                            Label("تعداد نسخه: \(store.settings.copies)", systemImage: "doc.on.doc")
-                                .font(.system(size: 13, weight: .semibold))
-                        }
+                    // Copies
+                    Stepper(value: $store.settings.copies, in: 1...200) {
+                        Label("تعداد نسخه: \(store.settings.copies)", systemImage: "doc.on.doc")
+                            .font(.chapYar(13, weight: .semibold))
                     }
 
                     // Page Range
                     VStack(alignment: .leading, spacing: 6) {
                         Label("محدوده صفحات (خالی = همه)", systemImage: "text.book.closed")
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.chapYar(13, weight: .semibold))
                         TextField("1-3, 5", text: $store.customPageRange)
                             .environment(\.layoutDirection, .leftToRight)
+                            .font(.chapYar(14))
                             .padding(.horizontal, 14)
                             .padding(.vertical, 9)
                             .background(Color.primary.opacity(0.05), in: Capsule())
@@ -297,13 +347,11 @@ struct PrintScreenView: View {
         .standardAppleCard(cornerRadius: 20)
     }
 
-    // MARK: - 3. High-contrast Print Button (Black in Light Mode, Crisp White in Dark Mode)
+    // MARK: - 3. iPad Prominent Print CTA Button
     private var submitPrintButton: some View {
-        let disabled = store.uploadedFiles.isEmpty || store.selectedPrinter == nil || store.uploading || store.submitting
-        let bg = colorScheme == .dark ? Color.white : Color(red: 0.06, green: 0.09, blue: 0.16)
-        let fg = colorScheme == .dark ? Color(red: 0.06, green: 0.09, blue: 0.16) : Color.white
-
+        let disabled = !store.canSubmitPrint
         return Button {
+            ChapYarHaptics.medium()
             Task {
                 if await store.submitPrint() {
                     onPrinted()
@@ -312,17 +360,17 @@ struct PrintScreenView: View {
         } label: {
             HStack(spacing: 8) {
                 if store.submitting {
-                    ProgressView().tint(fg)
+                    ProgressView().tint(.white)
                 } else {
                     Image(systemName: "printer.fill")
                     Text(store.uploadedFiles.count > 1 ? "ارسال \(store.uploadedFiles.count) فایل به پرینتر" : "ارسال به پرینتر")
-                        .fontWeight(.bold)
+                        .font(.chapYar(15, weight: .bold))
                 }
             }
             .frame(maxWidth: .infinity)
             .frame(height: 52)
-            .liquidGlassProminent(tint: bg)
-            .foregroundStyle(fg)
+            .liquidGlassProminent(tint: ChapYarColors.orangePrimary)
+            .foregroundStyle(.white)
             .opacity(disabled ? 0.5 : 1.0)
         }
         .disabled(disabled)
@@ -337,16 +385,19 @@ struct PrintScreenView: View {
     ) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Label(title, systemImage: icon)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.chapYar(13, weight: .semibold))
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     ForEach(options, id: \.value) { opt in
                         let active = selection.wrappedValue == opt.value
                         Button {
-                            selection.wrappedValue = opt.value
+                            ChapYarHaptics.light()
+                            withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
+                                selection.wrappedValue = opt.value
+                            }
                         } label: {
                             Label(opt.label, systemImage: opt.icon)
-                                .font(.system(size: 12, weight: active ? .bold : .medium))
+                                .font(.chapYar(12, weight: active ? .bold : .medium))
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 7)
                                 .background(

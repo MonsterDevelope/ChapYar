@@ -7,10 +7,12 @@ struct PrintersScreenView: View {
         ScrollView {
             VStack(spacing: 12) {
                 HStack {
-                    Text("مدیریت پرینترها")
-                        .font(.chapYar(18, weight: .heavy))
+                    Text("\(store.printers.count) پرینتر ثبت‌شده")
+                        .font(.chapYar(14, weight: .semibold))
+                        .foregroundStyle(.secondary)
                     Spacer()
                     Button {
+                        ChapYarHaptics.medium()
                         Task { await store.syncPrinters() }
                     } label: {
                         Label("همگام‌سازی", systemImage: "arrow.triangle.2.circlepath")
@@ -23,21 +25,27 @@ struct PrintersScreenView: View {
                     .buttonStyle(.plain)
                 }
 
-                if store.loadingPrinters {
+                if store.loadingPrinters && store.printers.isEmpty {
                     ProgressView().tint(ChapYarColors.orangePrimary).padding()
                 } else if store.printers.isEmpty {
-                    Text("هیچ پرینتری یافت نشد.")
-                        .foregroundStyle(.secondary)
-                        .padding(.vertical, 32)
+                    VStack(spacing: 10) {
+                        Image(systemName: "printer.dotmatrix")
+                            .font(.system(size: 32))
+                            .foregroundStyle(.secondary)
+                        Text("هیچ پرینتری یافت نشد.")
+                            .font(.chapYar(14))
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.vertical, 40)
                 } else {
                     ForEach(store.printers) { printer in
                         VStack(alignment: .leading, spacing: 8) {
                             HStack {
                                 Text(printer.displayName)
-                                    .font(.system(size: 15, weight: .bold))
+                                    .font(.chapYar(15, weight: .bold))
                                 Spacer()
                                 Text(printer.liveStatus)
-                                    .font(.system(size: 11, weight: .bold))
+                                    .font(.chapYar(11, weight: .bold))
                                     .padding(.horizontal, 10)
                                     .padding(.vertical, 4)
                                     .background((printer.isOffline ? Color.red : Color.green).opacity(0.16), in: Capsule())
@@ -45,7 +53,7 @@ struct PrintersScreenView: View {
                             }
 
                             Text(printer.systemName)
-                                .font(.system(size: 12))
+                                .font(.chapYar(12))
                                 .foregroundStyle(.secondary)
 
                             HStack(spacing: 6) {
@@ -56,6 +64,7 @@ struct PrintersScreenView: View {
 
                             HStack(spacing: 8) {
                                 Button {
+                                    ChapYarHaptics.medium()
                                     Task { await store.testPrinter(printer) }
                                 } label: {
                                     Label("تست پرینت", systemImage: "checkmark.seal")
@@ -69,6 +78,7 @@ struct PrintersScreenView: View {
                                 Spacer()
 
                                 Button {
+                                    ChapYarHaptics.warning()
                                     Task { await store.deletePrinter(printer) }
                                 } label: {
                                     Image(systemName: "trash")
@@ -91,7 +101,7 @@ struct PrintersScreenView: View {
 
     private func pillBadge(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 11, weight: .medium))
+            .font(.chapYar(11, weight: .medium))
             .padding(.horizontal, 9)
             .padding(.vertical, 4)
             .background(Color.primary.opacity(0.06), in: Capsule())

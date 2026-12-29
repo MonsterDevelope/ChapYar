@@ -38,7 +38,7 @@ struct ChapYarAppleApp: App {
                     if phase == .active {
                         Task {
                             await store.consumeSharedInbox()
-                            await store.loadPrinters(silent: true)
+                            await store.loadAll()
                         }
                     }
                 }
@@ -51,6 +51,7 @@ struct RootContainerView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.colorScheme) private var currentScheme
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.layoutDirection) private var layoutDirection
 
     @Namespace private var tabNamespace
     @State private var activeTab: ChapYarTab = .print
@@ -104,14 +105,11 @@ struct RootContainerView: View {
                 showSplash = false
             }
 
-            // Poll server connection & printer status every 5 seconds in background
+            // Poll server connection, printers & active job count every 5 seconds
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 5_000_000_000)
                 if scenePhase == .active {
-                    await store.loadPrinters(silent: true)
-                    if activeTab == .queue {
-                        await store.loadJobs(silent: true)
-                    }
+                    await store.loadAll()
                 }
             }
         }
@@ -190,6 +188,7 @@ struct RootContainerView: View {
                     )
             }
             .tabItem { Label(ChapYarTab.queue.rawValue, systemImage: ChapYarTab.queue.icon) }
+            .badge(store.activeJobsCount > 0 ? store.activeJobsCount : 0)
             .tag(ChapYarTab.queue)
 
             NavigationStack {
@@ -212,7 +211,7 @@ struct RootContainerView: View {
         }
     }
 
-    // MARK: - Liquid Glass Bottom Bar (Capsule Tabs + Detached Circular Print Action)
+    // MARK: - Liquid Glass Bottom Bar (Capsule Tabs + Interactive Scrubbing + Detached Print Circle)
     @ViewBuilder
     private var liquidGlassBottomBarWithDetachedPrint: some View {
         #if compiler(>=6.2)
@@ -228,18 +227,24 @@ struct RootContainerView: View {
         #endif
     }
 
+    private func selectTab(_ tab: ChapYarTab) {
+        guard activeTab != tab else { return }
+        ChapYarHaptics.light()
+        withAnimation(.spring(response: 0.34, dampingFraction: 0.76)) {
+            activeTab = tab
+        }
+        if tab == .queue { Task { await store.loadJobs(silent: true) } }
+        if tab == .printers { Task { await store.loadPrinters(silent: true) } }
+    }
+
     private var bottomBarRow: some View {
         HStack(spacing: 12) {
-            // Compact Liquid Glass Capsule with 3 clean icons (strictly 54pt tall)
+            // Compact Liquid Glass Capsule with 3 clean icons & interactive drag scrubbing (strictly 54pt tall)
             HStack(spacing: 4) {
                 ForEach(ChapYarTab.allCases) { tab in
                     let selected = activeTab == tab
                     Button {
-                        withAnimation(.spring(response: 0.34, dampingFraction: 0.76)) {
-                            activeTab = tab
-                        }
-                        if tab == .queue { Task { await store.loadJobs(silent: true) } }
-                        if tab == .printers { Task { await store.loadPrinters(silent: true) } }
+                        selectTab(tab)
                     } label: {
                         Image(systemName: tab.icon)
                             .font(.system(size: 19, weight: selected ? .bold : .regular))
@@ -255,6 +260,17 @@ struct RootContainerView: View {
                                 )
                                 : AnyShapeStyle(Color.primary)
                             )
+                            .overlay(alignment: .topTrailing) {
+                                if tab == .queue && store.activeJobsCount > 0 {
+                                    Circle()
+                                        .fill(ChapYarColors.orangePrimary)
+                                        .frame(width: 8, height: 8)
+                                        .overlay(
+                                            Circle().strokeBorder(Color.white, lineWidth: 1.5)
+                                        )
+                                        .offset(x: -14, y: 7)
+                                }
+                            }
                             .background {
                                 if selected {
                                     Capsule()
@@ -277,9 +293,21 @@ struct RootContainerView: View {
             .padding(5)
             .frame(height: 54)
             .fixedSize(horizontal: true, vertical: true)
+            .contentShape(Capsule())
+            .gesture(
+                DragGesture(minimumDistance: 10, coordinateSpace: .local)
+                    .onChanged { value in
+                        let totalWidth: CGFloat = 210 // 3*64 + 2*4 + 2*5
+                        let ratio = max(0, min(0.999, value.location.x / totalWidth))
+                        let orderedTabs: [ChapYarTab] = layoutDirection == .rightToLeft ? Array(ChapYarTab.allCases.reversed()) : ChapYarTab.allCases
+                        let idx = Int(ratio * CGFloat(orderedTabs.count))
+                        let targetTab = orderedTabs[idx]
+                        selectTab(targetTab)
+                    }
+            )
             .liquidGlassCapsule(interactive: true)
 
-            // Detached Liquid Glass Orange Circular "ارسال به پرینتر" Button
+            // Detached Liquid Glass Orange Circular "ارسال به پرینتر" Button with File Count Badge
             detachedPrintCircleButton
         }
         .frame(height: 54)
@@ -288,7 +316,9 @@ struct RootContainerView: View {
 
     private var detachedPrintCircleButton: some View {
         let ready = store.canSubmitPrint
+        let fileCount = store.uploadedFiles.count
         return Button {
+            ChapYarHaptics.medium()
             if ready {
                 Task {
                     if await store.submitPrint() {
@@ -298,10 +328,9 @@ struct RootContainerView: View {
                     }
                 }
             } else {
-                withAnimation(.spring(response: 0.34, dampingFraction: 0.76)) {
-                    activeTab = .print
-                }
-                if store.uploadedFiles.isEmpty {
+                selectTab(.print)
+                if fileCount == 0 {
+                    ChapYarHaptics.warning()
                     store.showToast("ابتدا فایل را انتخاب کنید", isError: false)
                 }
             }
@@ -318,8 +347,25 @@ struct RootContainerView: View {
             }
             .frame(width: 54, height: 54)
             .modifier(DetachedCircleGlassModifier(isOrangeActive: ready))
+            .overlay(alignment: .topTrailing) {
+                if fileCount > 0 {
+                    Text("\(fileCount)")
+                        .font(.chapYar(11, weight: .bold))
+                        .foregroundStyle(ChapYarColors.orangePrimary)
+                        .frame(minWidth: 20, minHeight: 20)
+                        .padding(.horizontal, 4)
+                        .background(Color.white, in: Capsule())
+                        .overlay(
+                            Capsule().strokeBorder(ChapYarColors.orangePrimary.opacity(0.3), lineWidth: 1)
+                        )
+                        .shadow(color: Color.black.opacity(0.18), radius: 4, x: 0, y: 2)
+                        .offset(x: 2, y: -2)
+                        .transition(.scale.combined(with: .opacity))
+                }
+            }
             .scaleEffect(ready ? 1.05 : 1.0)
             .animation(.spring(response: 0.32, dampingFraction: 0.72), value: ready)
+            .animation(.spring(response: 0.28, dampingFraction: 0.75), value: fileCount)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("ارسال به پرینتر")
@@ -377,7 +423,7 @@ private struct DetachedCircleGlassModifier: ViewModifier {
     }
 }
 
-/// Official Apple Liquid Glass Navigation Chrome: transparent floating bar over grouped content.
+/// Official Apple Liquid Glass Navigation Chrome: clean single connection pill + theme toggle.
 private struct AppNavigationChromeModifier: ViewModifier {
     let title: String
     @ObservedObject var store: ChapYarStore
@@ -391,11 +437,13 @@ private struct AppNavigationChromeModifier: ViewModifier {
             .navigationBarTitleDisplayMode(.large)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button(action: onOpenServer) {
+                    Button {
+                        ChapYarHaptics.light()
+                        onOpenServer()
+                    } label: {
                         HStack(spacing: 5) {
-                            Circle()
-                                .fill(connectionDotColor)
-                                .frame(width: 7, height: 7)
+                            Image(systemName: connectionIcon)
+                                .font(.system(size: 12, weight: .semibold))
                             Text(connectionText)
                                 .font(.chapYar(12, weight: .semibold))
                         }
@@ -403,11 +451,9 @@ private struct AppNavigationChromeModifier: ViewModifier {
                     .tint(connectionBadgeTint)
                 }
 
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button(action: onOpenServer) {
-                        Image(systemName: "network")
-                    }
+                ToolbarItem(placement: .topBarTrailing) {
                     Button {
+                        ChapYarHaptics.light()
                         withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
                             store.setThemeOverride(currentScheme == .dark ? .light : .dark, osScheme: currentScheme)
                         }
@@ -418,17 +464,17 @@ private struct AppNavigationChromeModifier: ViewModifier {
             }
     }
 
-    private var connectionDotColor: Color {
+    private var connectionIcon: String {
         switch store.isServerConnected {
-        case true: return .green
-        case false: return .red
-        case nil: return ChapYarColors.orangePrimary
+        case true: return "wifi"
+        case false: return "wifi.slash"
+        case nil: return "arrow.triangle.2.circlepath"
         }
     }
 
     private var connectionBadgeTint: Color {
         switch store.isServerConnected {
-        case true: return .primary
+        case true: return .green
         case false: return .red
         case nil: return ChapYarColors.orangePrimary
         }
@@ -438,7 +484,7 @@ private struct AppNavigationChromeModifier: ViewModifier {
         switch store.isServerConnected {
         case true: return "\(store.enabledPrinters.count) پرینتر"
         case false: return "عدم اتصال"
-        case nil: return "در حال بررسی"
+        case nil: return "بررسی..."
         }
     }
 }
@@ -530,19 +576,21 @@ private struct ServerSettingsSheet: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .environment(\.layoutDirection, .leftToRight)
+                        .font(.chapYar(15))
                 }
                 Section {
                     Button("ذخیره و اتصال مجدد") {
                         let clean = draftUrl.trimmingCharacters(in: .whitespacesAndNewlines)
                         if clean.hasPrefix("http") {
+                            ChapYarHaptics.success()
                             store.serverUrl = clean
                             Task { await store.loadAll() }
                             dismiss()
                         }
                     }
+                    .font(.chapYar(15, weight: .bold))
                     .frame(maxWidth: .infinity)
                     .foregroundStyle(ChapYarColors.orangePrimary)
-                    .fontWeight(.bold)
                 }
             }
             .navigationTitle("تنظیمات سرور")
@@ -550,6 +598,7 @@ private struct ServerSettingsSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("بستن") { dismiss() }
+                        .font(.chapYar(14))
                 }
             }
             .onAppear { draftUrl = store.serverUrl }

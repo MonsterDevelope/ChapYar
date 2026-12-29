@@ -7,10 +7,12 @@ struct QueueScreenView: View {
         ScrollView {
             VStack(spacing: 12) {
                 HStack {
-                    Text("صف چاپ و تاریخچه")
-                        .font(.chapYar(18, weight: .heavy))
+                    Text("تاریخچه و وضعیت زنده")
+                        .font(.chapYar(14, weight: .semibold))
+                        .foregroundStyle(.secondary)
                     Spacer()
                     Button {
+                        ChapYarHaptics.light()
                         Task { await store.loadJobs() }
                     } label: {
                         Label("بروزرسانی", systemImage: "arrow.clockwise")
@@ -22,22 +24,28 @@ struct QueueScreenView: View {
                     .buttonStyle(.plain)
                 }
 
-                if store.loadingJobs {
+                if store.loadingJobs && store.jobs.isEmpty {
                     ProgressView().tint(ChapYarColors.orangePrimary).padding()
                 } else if store.jobs.isEmpty {
-                    Text("هیچ کار چاپی ثبت نشده است.")
-                        .foregroundStyle(.secondary)
-                        .padding(.vertical, 32)
+                    VStack(spacing: 10) {
+                        Image(systemName: "tray")
+                            .font(.system(size: 32))
+                            .foregroundStyle(.secondary)
+                        Text("هیچ کار چاپی ثبت نشده است.")
+                            .font(.chapYar(14))
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.vertical, 40)
                 } else {
                     ForEach(store.jobs) { job in
                         VStack(alignment: .leading, spacing: 8) {
                             HStack {
                                 Text(job.originalFileName)
-                                    .font(.system(size: 14, weight: .bold))
+                                    .font(.chapYar(14, weight: .bold))
                                     .lineLimit(1)
                                 Spacer()
                                 Text(persianStatus(job.status))
-                                    .font(.system(size: 11, weight: .bold))
+                                    .font(.chapYar(11, weight: .bold))
                                     .padding(.horizontal, 10)
                                     .padding(.vertical, 4)
                                     .background(statusColor(job.status).opacity(0.16), in: Capsule())
@@ -45,33 +53,35 @@ struct QueueScreenView: View {
                             }
 
                             Text("\(job.printerDisplayName) • \(job.copies) نسخه • \(job.paperSize) • IP: \(job.submittedBy ?? "-")")
-                                .font(.system(size: 12))
+                                .font(.chapYar(12))
                                 .foregroundStyle(.secondary)
 
                             if let err = job.errorMessage, !err.isEmpty {
                                 Text(err)
-                                    .font(.system(size: 12))
+                                    .font(.chapYar(12))
                                     .foregroundStyle(.red)
                             }
 
                             HStack(spacing: 8) {
                                 Button {
+                                    ChapYarHaptics.medium()
                                     Task { await store.reprintJob(job) }
                                 } label: {
                                     Label("چاپ مجدد", systemImage: "arrow.counterclockwise")
-                                        .font(.system(size: 12, weight: .semibold))
+                                        .font(.chapYar(12, weight: .semibold))
                                         .padding(.horizontal, 12)
                                         .padding(.vertical, 6)
-                                        .background(Color.primary.opacity(0.06), in: Capsule())
+                                        .liquidGlassCapsule(interactive: true)
                                 }
                                 .buttonStyle(.plain)
 
                                 if job.status == "Queued" || job.status == "Converting" {
                                     Button {
+                                        ChapYarHaptics.warning()
                                         Task { await store.cancelJob(job) }
                                     } label: {
                                         Text("لغو")
-                                            .font(.system(size: 12, weight: .semibold))
+                                            .font(.chapYar(12, weight: .semibold))
                                             .padding(.horizontal, 12)
                                             .padding(.vertical, 6)
                                             .background(Color.orange.opacity(0.15), in: Capsule())
@@ -83,6 +93,7 @@ struct QueueScreenView: View {
                                 Spacer()
 
                                 Button {
+                                    ChapYarHaptics.warning()
                                     Task { await store.deleteJob(job) }
                                 } label: {
                                     Image(systemName: "trash")

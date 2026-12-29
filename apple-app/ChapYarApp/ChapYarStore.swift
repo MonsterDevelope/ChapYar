@@ -60,6 +60,10 @@ final class ChapYarStore: ObservableObject {
         uploadedFiles.first { $0.fileId == activePreviewFileId } ?? uploadedFiles.first
     }
 
+    var activeJobsCount: Int {
+        jobs.filter { $0.status == "Queued" || $0.status == "Converting" || $0.status == "Printing" }.count
+    }
+
     func setThemeOverride(_ next: ColorScheme?, osScheme: ColorScheme) {
         if next == osScheme {
             themeOverride = nil
@@ -170,6 +174,7 @@ final class ChapYarStore: ObservableObject {
             }
 
             if added > 0 {
+                ChapYarHaptics.success()
                 showToast("\(added) فایل آماده چاپ شد")
                 if let active = activePreviewFile {
                     await loadPreviewIfNeeded(for: active)
@@ -236,6 +241,7 @@ final class ChapYarStore: ObservableObject {
                     flipMode: settings.flipMode
                 )
             )
+            ChapYarHaptics.success()
             showToast("\(created.count) فایل به صف چاپ ارسال شد")
             clearFiles()
             await loadJobs()

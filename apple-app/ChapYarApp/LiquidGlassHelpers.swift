@@ -1,5 +1,24 @@
 import SwiftUI
 import PDFKit
+import UIKit
+
+enum ChapYarHaptics {
+    static func light() {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    }
+
+    static func medium() {
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+    }
+
+    static func success() {
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+    }
+
+    static func warning() {
+        UINotificationFeedbackGenerator().notificationOccurred(.warning)
+    }
+}
 
 enum ChapYarColors {
     static let orangeLight = Color(red: 0.984, green: 0.573, blue: 0.235)   // #FB923C
