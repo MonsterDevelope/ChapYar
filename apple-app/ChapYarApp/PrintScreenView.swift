@@ -38,25 +38,19 @@ struct PrintScreenView: View {
                 .padding(16)
             }
         }
-        .fileImporter(
-            isPresented: $showFileImporter,
-            allowedContentTypes: [.item],
-            allowsMultipleSelection: true
-        ) { result in
-            if case .success(let urls) = result {
-                var picked: [LocalPickedFile] = []
-                for url in urls {
-                    let accessed = url.startAccessingSecurityScopedResource()
-                    defer { if accessed { url.stopAccessingSecurityScopedResource() } }
-                    if let data = try? Data(contentsOf: url), !data.isEmpty {
-                        picked.append(LocalPickedFile(name: url.lastPathComponent, data: data, mimeType: "application/octet-stream"))
-                    }
+        .background(
+            DocumentPickerPresenter(
+                isPresented: $showFileImporter,
+                onPick: { stagedURLs in
+                    Task { await store.importExternalFileURLs(stagedURLs) }
+                },
+                onError: { message in
+                    ChapYarHaptics.warning()
+                    store.showToast(message, isError: true)
                 }
-                if !picked.isEmpty {
-                    Task { await store.uploadFiles(picked) }
-                }
-            }
-        }
+            )
+            .frame(width: 0, height: 0)
+        )
     }
 
     // MARK: - High-Contrast Digital Sheet Counter (inspired by reference readout pill)

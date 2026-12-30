@@ -14,14 +14,20 @@ enum ChapYarApiError: LocalizedError {
 
 final class ChapYarApiClient {
     private let session: URLSession
+    private let uploadSession: URLSession
     private let decoder = JSONDecoder()
     private let encoder = JSONEncoder()
 
     init() {
         let config = URLSessionConfiguration.default
         config.timeoutIntervalForRequest = 4
-        config.timeoutIntervalForResource = 90
+        config.timeoutIntervalForResource = 15
         self.session = URLSession(configuration: config)
+
+        let uploadConfig = URLSessionConfiguration.default
+        uploadConfig.timeoutIntervalForRequest = 60
+        uploadConfig.timeoutIntervalForResource = 180
+        self.uploadSession = URLSession(configuration: uploadConfig)
     }
 
     private func makeUrl(_ path: String) throws -> URL {
@@ -32,8 +38,9 @@ final class ChapYarApiClient {
         return url
     }
 
-    private func perform<T: Decodable>(_ request: URLRequest, as type: T.Type) async throws -> T {
-        let (data, response) = try await session.data(for: request)
+    private func perform<T: Decodable>(_ request: URLRequest, as type: T.Type, useUploadSession: Bool = false) async throws -> T {
+        let activeSession = useUploadSession ? uploadSession : session
+        let (data, response) = try await activeSession.data(for: request)
         guard let http = response as? HTTPURLResponse else {
             throw ChapYarApiError.serverError("پاسخ نامعتبر از سرور")
         }
@@ -91,12 +98,12 @@ final class ChapYarApiClient {
         body.append("--\(boundary)--\r\n".data(using: .utf8)!)
         req.httpBody = body
 
-        return try await perform(req, as: [BatchUploadItemResult].self)
+        return try await perform(req, as: [BatchUploadItemResult].self, useUploadSession: true)
     }
 
     func fetchPreviewPdfData(previewUrlPath: String) async throws -> Data {
         let url = try makeUrl(previewUrlPath)
-        let (data, response) = try await session.data(from: url)
+        let (data, response) = try await uploadSession.data(from: url)
         guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
             throw ChapYarApiError.serverError("خطا در دریافت پیش‌نمایش PDF")
         }

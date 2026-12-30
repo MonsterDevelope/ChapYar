@@ -338,6 +338,50 @@ final class ChapYarStore: ObservableObject {
         }
     }
 
+    func importExternalFileURLs(_ urls: [URL]) async {
+        guard !urls.isEmpty else { return }
+        uploading = true
+        let picked: [LocalPickedFile] = await Task.detached(priority: .userInitiated) {
+            var collected: [LocalPickedFile] = []
+            let fm = FileManager.default
+            for url in urls {
+                let accessed = url.startAccessingSecurityScopedResource()
+                defer {
+                    if accessed { url.stopAccessingSecurityScopedResource() }
+                }
+
+                var fileData = try? Data(contentsOf: url)
+                if fileData == nil || fileData?.isEmpty == true {
+                    var coordError: NSError?
+                    NSFileCoordinator().coordinate(readingItemAt: url, options: .withoutChanges, error: &coordError) { coordURL in
+                        fileData = try? Data(contentsOf: coordURL)
+                    }
+                }
+
+                if let data = fileData, !data.isEmpty {
+                    collected.append(LocalPickedFile(name: url.lastPathComponent, data: data, mimeType: "application/octet-stream"))
+                }
+
+                // Clean up staged temp files or Documents/Inbox copies
+                if url.path.contains("/ChapYarPicked/") {
+                    try? fm.removeItem(at: url.deletingLastPathComponent())
+                } else if url.path.contains("/Documents/Inbox/") {
+                    try? fm.removeItem(at: url)
+                }
+            }
+            return collected
+        }.value
+
+        if picked.isEmpty {
+            uploading = false
+            ChapYarHaptics.warning()
+            showToast("فایل انتخاب‌شده قابل خواندن نیست یا خالی است.", isError: true)
+            return
+        }
+
+        await uploadFiles(picked)
+    }
+
     var canSubmitPrint: Bool {
         selectedPrinter != nil && !uploadedFiles.isEmpty && !uploading && !submitting
     }

@@ -1,6 +1,7 @@
 import SwiftUI
 import PDFKit
 import UIKit
+import UniformTypeIdentifiers
 
 enum ChapYarHaptics {
     static func light() {
@@ -182,6 +183,145 @@ struct PDFKitPreviewView: UIViewRepresentable {
     func updateUIView(_ uiView: PDFView, context: Context) {
         if uiView.document?.dataRepresentation() != data {
             uiView.document = PDFDocument(data: data)
+        }
+    }
+}
+
+/// Reliable UIKit document picker using `asCopy: true` so iOS copies selected files into app temp storage
+/// before dismissing — fixes "Open" staying stuck in iOS Files picker on iOS 17/18/26 and sideloaded builds.
+struct DocumentPickerPresenter: UIViewControllerRepresentable {
+    @Binding var isPresented: Bool
+    var onPick: ([URL]) -> Void
+    var onError: ((String) -> Void)? = nil
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(parent: self)
+    }
+
+    func makeUIViewController(context: Context) -> UIViewController {
+        let vc = UIViewController()
+        vc.view.backgroundColor = .clear
+        vc.view.isUserInteractionEnabled = false
+        return vc
+    }
+
+    func updateUIViewController(_ uiViewController: UIViewController, context: Context) {
+        context.coordinator.parent = self
+        guard isPresented else { return }
+        guard context.coordinator.activePicker == nil else { return }
+
+        DispatchQueue.main.async {
+            guard self.isPresented, context.coordinator.activePicker == nil else { return }
+            guard let presenter = Self.topPresenter(from: uiViewController) else { return }
+
+            var contentTypes: [UTType] = [
+                .data, .content, .pdf, .image, .text, .plainText, .rtf, .spreadsheet, .presentation
+            ]
+            for ext in ["dwg", "dxf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "heic", "heif", "png", "jpg", "jpeg"] {
+                if let t = UTType(filenameExtension: ext), !contentTypes.contains(t) {
+                    contentTypes.append(t)
+                }
+            }
+
+            let picker = UIDocumentPickerViewController(forOpeningContentTypes: contentTypes, asCopy: true)
+            picker.delegate = context.coordinator
+            picker.allowsMultipleSelection = true
+            picker.shouldShowFileExtensions = true
+            picker.modalPresentationStyle = .formSheet
+            picker.presentationController?.delegate = context.coordinator
+            context.coordinator.activePicker = picker
+            presenter.present(picker, animated: true)
+        }
+    }
+
+    private static func topPresenter(from root: UIViewController) -> UIViewController? {
+        var current: UIViewController? = root.view.window?.rootViewController ?? root
+        while let presented = current?.presentedViewController {
+            current = presented
+        }
+        return current
+    }
+
+    final class Coordinator: NSObject, UIDocumentPickerDelegate, UIAdaptivePresentationControllerDelegate {
+        var parent: DocumentPickerPresenter
+        weak var activePicker: UIDocumentPickerViewController?
+
+        init(parent: DocumentPickerPresenter) {
+            self.parent = parent
+        }
+
+        private func stagePickedFiles(_ urls: [URL]) -> [URL] {
+            let fm = FileManager.default
+            let stagingRoot = fm.temporaryDirectory.appendingPathComponent("ChapYarPicked", isDirectory: true)
+            try? fm.createDirectory(at: stagingRoot, withIntermediateDirectories: true)
+
+            var staged: [URL] = []
+            for url in urls {
+                let accessed = url.startAccessingSecurityScopedResource()
+                defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+
+                let destDir = stagingRoot.appendingPathComponent(UUID().uuidString, isDirectory: true)
+                try? fm.createDirectory(at: destDir, withIntermediateDirectories: true)
+                let destURL = destDir.appendingPathComponent(url.lastPathComponent)
+
+                do {
+                    if fm.fileExists(atPath: destURL.path) {
+                        try fm.removeItem(at: destURL)
+                    }
+                    try fm.copyItem(at: url, to: destURL)
+                    staged.append(destURL)
+                } catch {
+                    var coordError: NSError?
+                    var copied = false
+                    NSFileCoordinator().coordinate(readingItemAt: url, options: .withoutChanges, error: &coordError) { coordURL in
+                        if let data = try? Data(contentsOf: coordURL), !data.isEmpty {
+                            do {
+                                try data.write(to: destURL, options: .atomic)
+                                copied = true
+                            } catch { }
+                        }
+                    }
+                    if copied {
+                        staged.append(destURL)
+                    }
+                }
+            }
+            return staged
+        }
+
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            let staged = stagePickedFiles(urls)
+            let onPick = parent.onPick
+            let onError = parent.onError
+            activePicker = nil
+            DispatchQueue.main.async {
+                self.parent.isPresented = false
+                if controller.presentingViewController != nil && !controller.isBeingDismissed {
+                    controller.dismiss(animated: true)
+                }
+                if !urls.isEmpty && staged.isEmpty {
+                    onError?("خواندن فایل انتخاب‌شده ممکن نشد.")
+                } else if !staged.isEmpty {
+                    onPick(staged)
+                }
+            }
+        }
+
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+            activePicker = nil
+            DispatchQueue.main.async {
+                self.parent.isPresented = false
+                if controller.presentingViewController != nil && !controller.isBeingDismissed {
+                    controller.dismiss(animated: true)
+                }
+            }
+        }
+
+        func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+            activePicker = nil
+            DispatchQueue.main.async {
+                self.parent.isPresented = false
+            }
         }
     }
 }

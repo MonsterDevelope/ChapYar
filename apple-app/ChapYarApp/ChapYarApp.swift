@@ -32,6 +32,8 @@ struct ChapYarAppleApp: App {
                 .onOpenURL { url in
                     if url.scheme == "chapyar" {
                         Task { await store.consumeSharedInbox() }
+                    } else if url.isFileURL {
+                        Task { await store.importExternalFileURLs([url]) }
                     }
                 }
                 .onChange(of: scenePhase) { _, phase in

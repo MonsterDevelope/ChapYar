@@ -22,7 +22,17 @@ final class ShareViewController: UIViewController {
                     group.enter()
                     provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { raw, _ in
                         defer { group.leave() }
-                        if let url = raw as? URL, let data = try? Data(contentsOf: url), !data.isEmpty {
+                        guard let url = raw as? URL else { return }
+                        let accessed = url.startAccessingSecurityScopedResource()
+                        defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+                        var fileData = try? Data(contentsOf: url)
+                        if fileData == nil || fileData?.isEmpty == true {
+                            var coordError: NSError?
+                            NSFileCoordinator().coordinate(readingItemAt: url, options: .withoutChanges, error: &coordError) { coordURL in
+                                fileData = try? Data(contentsOf: coordURL)
+                            }
+                        }
+                        if let data = fileData, !data.isEmpty {
                             AppGroupConfig.saveFileToInbox(name: url.lastPathComponent, data: data)
                         }
                     }
