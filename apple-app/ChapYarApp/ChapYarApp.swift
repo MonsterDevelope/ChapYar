@@ -62,6 +62,13 @@ struct RootContainerView: View {
     @State private var showSplash = true
     @State private var bottomSafeInset: CGFloat = 34
     @State private var tabBarWidth: CGFloat = 260
+    @State private var isDraggingTab = false
+    @State private var dragLensCenterX: CGFloat? = nil
+    @State private var lastDragX: CGFloat? = nil
+    @State private var hoveredTabDuringDrag: ChapYarTab? = nil
+    @State private var isLensHopping = false
+    @State private var lensStretchX: CGFloat = 1.0
+    @State private var lensHopToken = 0
 
     var body: some View {
         ZStack {
@@ -245,12 +252,12 @@ struct RootContainerView: View {
         }
     }
 
-    // MARK: - Liquid Glass Bottom Bar (Capsule Tabs + Interactive Scrubbing + Detached Print Circle)
+    // MARK: - Liquid Glass Bottom Bar (Real iOS 26 Clear Refractive Morphing Lens + Detached Print Circle)
     @ViewBuilder
     private var liquidGlassBottomBarWithDetachedPrint: some View {
         #if compiler(>=6.2)
         if #available(iOS 26.0, *) {
-            GlassEffectContainer(spacing: 10) {
+            GlassEffectContainer(spacing: 12) {
                 bottomBarRow
             }
         } else {
@@ -261,25 +268,98 @@ struct RootContainerView: View {
         #endif
     }
 
+    private func rubberBand(_ value: CGFloat, min minVal: CGFloat, max maxVal: CGFloat) -> CGFloat {
+        if value < minVal {
+            return minVal - (minVal - value) * 0.22
+        }
+        if value > maxVal {
+            return maxVal + (value - maxVal) * 0.22
+        }
+        return value
+    }
+
     private func selectTab(_ tab: ChapYarTab) {
-        guard activeTab != tab else { return }
+        let needsChange = activeTab != tab
         ChapYarHaptics.light()
-        withAnimation(.spring(response: 0.34, dampingFraction: 0.76)) {
+        lensHopToken += 1
+        let token = lensHopToken
+
+        // Stage 1: Pop optical Liquid Glass droplet up, stretch horizontally, and launch toward target tab
+        withAnimation(.interpolatingSpring(mass: 0.65, stiffness: 320, damping: 20)) {
+            isLensHopping = true
+            lensStretchX = needsChange ? 1.20 : 1.10
             activeTab = tab
         }
+
+        // Stage 2: Smoothly melt droplet back into the resting pill inside target tab slot
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            guard token == lensHopToken, !isDraggingTab else { return }
+            withAnimation(.interpolatingSpring(mass: 0.72, stiffness: 250, damping: 18)) {
+                isLensHopping = false
+                lensStretchX = 1.0
+            }
+        }
+
         if tab == .queue { Task { await store.loadJobs(silent: true) } }
         if tab == .printers { Task { await store.loadPrinters(silent: true) } }
     }
 
     private var bottomBarRow: some View {
-        HStack(spacing: 10) {
-            // Standard Apple iOS 26 Floating Liquid Glass Tab Bar (62pt tall, full width, icon + compact label)
-            HStack(spacing: 0) {
-                ForEach(ChapYarTab.allCases) { tab in
-                    let selected = activeTab == tab
-                    Button {
-                        selectTab(tab)
-                    } label: {
+        let orderedTabs: [ChapYarTab] = layoutDirection == .rightToLeft ? Array(ChapYarTab.allCases.reversed()) : ChapYarTab.allCases
+        let count = max(1, orderedTabs.count)
+        let innerWidth = max(1, tabBarWidth - 8)
+        let slotWidth = innerWidth / CGFloat(count)
+        let displayedTab = hoveredTabDuringDrag ?? activeTab
+        let activeIndex = orderedTabs.firstIndex(of: activeTab) ?? 0
+        let restingCenterX = (CGFloat(activeIndex) + 0.5) * slotWidth
+        let currentCenterX = dragLensCenterX ?? restingCenterX
+        let lensElevated = isDraggingTab || isLensHopping
+        let lensOffsetX = currentCenterX - slotWidth / 2
+
+        return HStack(spacing: 10) {
+            // Standard Apple iOS 26 Floating Liquid Glass Tab Bar (62pt tall) with real optical morphing droplet
+            ZStack(alignment: .leading) {
+                // Layer 1: Calm translucent glass track
+                Color.clear
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 62)
+                    .liquidGlassCapsule(interactive: false)
+
+                // Layer 1.5: Resting tinted pill underneath icons
+                Capsule()
+                    .fill(
+                        currentScheme == .dark
+                        ? Color.white.opacity(lensElevated ? 0.10 : 0.15)
+                        : ChapYarColors.orangePrimary.opacity(lensElevated ? 0.11 : 0.15)
+                    )
+                    .overlay(
+                        Capsule()
+                            .strokeBorder(
+                                LinearGradient(
+                                    colors: [
+                                        Color.white.opacity(currentScheme == .dark ? 0.30 : 0.72),
+                                        Color.white.opacity(0.05)
+                                    ],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                ),
+                                lineWidth: 0.8
+                            )
+                    )
+                    .frame(width: slotWidth, height: 54)
+                    .scaleEffect(
+                        x: lensElevated ? lensStretchX : 1.0,
+                        y: lensElevated ? 1.18 : 1.0
+                    )
+                    .offset(x: lensOffsetX)
+                    .padding(.horizontal, 4)
+                    .allowsHitTesting(false)
+
+                // Layer 2: Crisp icons & compact labels (magnified slightly when droplet passes over)
+                HStack(spacing: 0) {
+                    ForEach(orderedTabs) { tab in
+                        let selected = displayedTab == tab
                         VStack(spacing: 2) {
                             Image(systemName: tab.icon)
                                 .font(.system(size: 19, weight: selected ? .semibold : .regular))
@@ -300,9 +380,11 @@ struct RootContainerView: View {
                                 .font(.chapYar(10, weight: selected ? .bold : .medium))
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.8)
+                                .environment(\.layoutDirection, .rightToLeft)
                         }
                         .frame(maxWidth: .infinity)
                         .frame(height: 54)
+                        .scaleEffect(selected ? (lensElevated ? 1.10 : 1.04) : 0.98)
                         .foregroundStyle(
                             selected
                             ? AnyShapeStyle(
@@ -314,24 +396,132 @@ struct RootContainerView: View {
                             )
                             : AnyShapeStyle(Color.primary)
                         )
-                        .background {
-                            if selected {
-                                Capsule()
-                                    .fill(
-                                        currentScheme == .dark
-                                        ? Color.white.opacity(0.14)
-                                        : ChapYarColors.orangePrimary.opacity(0.15)
-                                    )
-                                    .matchedGeometryEffect(id: "activeTabPill", in: tabNamespace)
-                            }
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(tab.rawValue)
+                        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+                        .accessibilityAction {
+                            selectTab(tab)
                         }
-                        .contentShape(Capsule())
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(tab.rawValue)
                 }
+                .padding(.horizontal, 4)
+                .frame(height: 62)
+
+                // Layer 3: True optical refractive clear Liquid Glass droplet lens popping ABOVE icons during tap/drag
+                Color.clear
+                    .frame(width: slotWidth, height: 54)
+                    .liquidGlassClearLens()
+                    .overlay(
+                        Capsule()
+                            .fill(
+                                LinearGradient(
+                                    colors: [Color.white.opacity(0.18), Color.clear, Color.white.opacity(0.06)],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            )
+                    )
+                    .overlay(
+                        Capsule()
+                            .strokeBorder(
+                                LinearGradient(
+                                    colors: [Color.white.opacity(0.82), Color.white.opacity(0.14), Color.white.opacity(0.42)],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                ),
+                                lineWidth: 1.0
+                            )
+                    )
+                    .shadow(
+                        color: Color.black.opacity(currentScheme == .dark ? 0.36 : 0.16),
+                        radius: lensElevated ? 14 : 4,
+                        x: 0,
+                        y: lensElevated ? 6 : 2
+                    )
+                    .scaleEffect(
+                        x: lensElevated ? lensStretchX : 1.0,
+                        y: lensElevated ? 1.24 : 1.0
+                    )
+                    .offset(x: lensOffsetX)
+                    .padding(.horizontal, 4)
+                    .opacity(lensElevated ? 1.0 : 0.0)
+                    .allowsHitTesting(false)
+
+                // Layer 4: Unified zero-delay tap + continuous liquid drag/scrub gesture
+                Color.clear
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 62)
+                    .contentShape(Capsule())
+                    .gesture(
+                        DragGesture(minimumDistance: 0, coordinateSpace: .local)
+                            .onChanged { value in
+                                let localX = value.location.x - 4
+                                let clamped = rubberBand(localX, min: slotWidth / 2, max: innerWidth - slotWidth / 2)
+                                let deltaX = lastDragX.map { abs(localX - $0) } ?? 0
+                                lastDragX = localX
+
+                                let dynamicStretch = min(1.22, max(1.06, 1.06 + deltaX * 0.015))
+                                let ratio = max(0, min(0.999, localX / max(1, innerWidth)))
+                                let targetIndex = Int(ratio * CGFloat(count))
+                                let targetTab = orderedTabs[targetIndex]
+                                let hasMoved = abs(value.translation.width) > 6
+
+                                if !isDraggingTab {
+                                    lensHopToken += 1
+                                    ChapYarHaptics.light()
+                                    withAnimation(.interpolatingSpring(mass: 0.60, stiffness: 360, damping: 22)) {
+                                        isDraggingTab = true
+                                        isLensHopping = false
+                                        // Stay lifted at current tab until finger actually drags, so quick taps launch smoothly across the bar
+                                        dragLensCenterX = hasMoved ? clamped : restingCenterX
+                                        lensStretchX = 1.12
+                                    }
+                                    if hasMoved {
+                                        hoveredTabDuringDrag = targetTab
+                                    }
+                                } else if hasMoved {
+                                    if hoveredTabDuringDrag != targetTab {
+                                        hoveredTabDuringDrag = targetTab
+                                        ChapYarHaptics.light()
+                                    }
+                                    withAnimation(.interactiveSpring(response: 0.16, dampingFraction: 0.72)) {
+                                        dragLensCenterX = clamped
+                                        lensStretchX = dynamicStretch
+                                    }
+                                }
+                            }
+                            .onEnded { value in
+                                let localX = value.location.x - 4
+                                let ratio = max(0, min(0.999, localX / max(1, innerWidth)))
+                                let targetIndex = Int(ratio * CGFloat(count))
+                                let targetTab = orderedTabs[targetIndex]
+                                let wasQuickTap = abs(value.translation.width) < 10 && abs(value.translation.height) < 10
+
+                                lastDragX = nil
+                                hoveredTabDuringDrag = nil
+
+                                if wasQuickTap {
+                                    isDraggingTab = false
+                                    dragLensCenterX = nil
+                                    selectTab(targetTab)
+                                } else {
+                                    let needsReload = activeTab != targetTab
+                                    withAnimation(.interpolatingSpring(mass: 0.70, stiffness: 260, damping: 18)) {
+                                        isDraggingTab = false
+                                        isLensHopping = false
+                                        dragLensCenterX = nil
+                                        lensStretchX = 1.0
+                                        activeTab = targetTab
+                                    }
+                                    if needsReload {
+                                        if targetTab == .queue { Task { await store.loadJobs(silent: true) } }
+                                        if targetTab == .printers { Task { await store.loadPrinters(silent: true) } }
+                                    }
+                                }
+                            }
+                    )
             }
-            .padding(4)
+            .environment(\.layoutDirection, .leftToRight)
             .frame(maxWidth: .infinity)
             .frame(height: 62)
             .background {
@@ -343,18 +533,6 @@ struct RootContainerView: View {
                         }
                 }
             }
-            .contentShape(Capsule())
-            .gesture(
-                DragGesture(minimumDistance: 10, coordinateSpace: .local)
-                    .onChanged { value in
-                        let ratio = max(0, min(0.999, value.location.x / max(1, tabBarWidth)))
-                        let orderedTabs: [ChapYarTab] = layoutDirection == .rightToLeft ? Array(ChapYarTab.allCases.reversed()) : ChapYarTab.allCases
-                        let idx = Int(ratio * CGFloat(orderedTabs.count))
-                        let targetTab = orderedTabs[idx]
-                        selectTab(targetTab)
-                    }
-            )
-            .liquidGlassCapsule(interactive: true)
 
             // Detached Liquid Glass Orange Circular "ارسال به پرینتر" Button matching 62pt bar height
             detachedPrintCircleButton

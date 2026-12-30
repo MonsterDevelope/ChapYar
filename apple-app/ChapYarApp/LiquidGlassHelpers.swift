@@ -153,6 +153,40 @@ struct LiquidGlassProminentButtonModifier: ViewModifier {
     }
 }
 
+/// Crystal-clear optical Liquid Glass lens (for moving tab bar droplet that refracts icons & content underneath).
+struct LiquidGlassClearLensModifier: ViewModifier {
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            content
+                .glassEffect(.clear.interactive(), in: Capsule())
+        } else {
+            fallbackLens(content)
+        }
+        #else
+        fallbackLens(content)
+        #endif
+    }
+
+    @ViewBuilder
+    private func fallbackLens(_ content: Content) -> some View {
+        content
+            .background(.ultraThinMaterial.opacity(0.65), in: Capsule())
+            .overlay(
+                Capsule()
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: [Color.white.opacity(0.85), Color.white.opacity(0.18), Color.white.opacity(0.45)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ),
+                        lineWidth: 1.2
+                    )
+            )
+    }
+}
+
 extension View {
     func standardAppleCard(cornerRadius: CGFloat = 18) -> some View {
         modifier(StandardAppleCardModifier(cornerRadius: cornerRadius))
@@ -160,6 +194,10 @@ extension View {
 
     func liquidGlassCapsule(interactive: Bool = false) -> some View {
         modifier(LiquidGlassCapsuleModifier(interactive: interactive))
+    }
+
+    func liquidGlassClearLens() -> some View {
+        modifier(LiquidGlassClearLensModifier())
     }
 
     func liquidGlassProminent(tint: Color) -> some View {
