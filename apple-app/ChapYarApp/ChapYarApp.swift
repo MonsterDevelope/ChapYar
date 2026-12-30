@@ -326,43 +326,56 @@ struct RootContainerView: View {
                     .frame(height: 62)
                     .liquidGlassCapsule(interactive: false)
 
-                // Layer 1.5: Resting tinted pill underneath icons
-                Capsule()
-                    .fill(
-                        currentScheme == .dark
-                        ? Color.white.opacity(lensElevated ? 0.10 : 0.15)
-                        : ChapYarColors.orangePrimary.opacity(lensElevated ? 0.11 : 0.15)
-                    )
-                    .overlay(
-                        Capsule()
-                            .strokeBorder(
-                                LinearGradient(
-                                    colors: [
-                                        Color.white.opacity(currentScheme == .dark ? 0.30 : 0.72),
-                                        Color.white.opacity(0.05)
-                                    ],
-                                    startPoint: .top,
-                                    endPoint: .bottom
-                                ),
-                                lineWidth: 0.8
-                            )
-                    )
-                    .frame(width: slotWidth, height: 54)
-                    .scaleEffect(
-                        x: lensElevated ? lensStretchX : 1.0,
-                        y: lensElevated ? 1.18 : 1.0
-                    )
-                    .offset(x: lensOffsetX)
-                    .padding(.horizontal, 4)
-                    .allowsHitTesting(false)
+                // Layer 1.5: Moving Liquid Glass droplet pill BEHIND icons (keeps icons & text 100% razor-sharp!)
+                ZStack {
+                    Color.clear
+                        .liquidGlassClearLens()
+                        .opacity(lensElevated ? 1.0 : 0.0)
 
-                // Layer 2: Crisp icons & compact labels (magnified slightly when droplet passes over)
+                    Capsule()
+                        .fill(
+                            currentScheme == .dark
+                            ? Color.white.opacity(lensElevated ? 0.22 : 0.16)
+                            : ChapYarColors.orangePrimary.opacity(lensElevated ? 0.20 : 0.15)
+                        )
+                        .overlay(
+                            Capsule()
+                                .strokeBorder(
+                                    LinearGradient(
+                                        colors: [
+                                            Color.white.opacity(currentScheme == .dark ? (lensElevated ? 0.65 : 0.32) : (lensElevated ? 0.90 : 0.72)),
+                                            Color.white.opacity(0.08),
+                                            Color.white.opacity(currentScheme == .dark ? 0.20 : 0.35)
+                                        ],
+                                        startPoint: .top,
+                                        endPoint: .bottom
+                                    ),
+                                    lineWidth: lensElevated ? 1.1 : 0.8
+                                )
+                        )
+                }
+                .frame(width: slotWidth, height: 54)
+                .shadow(
+                    color: Color.black.opacity(lensElevated ? (currentScheme == .dark ? 0.36 : 0.16) : 0.0),
+                    radius: lensElevated ? 12 : 0,
+                    x: 0,
+                    y: lensElevated ? 5 : 0
+                )
+                .scaleEffect(
+                    x: lensElevated ? lensStretchX : 1.0,
+                    y: lensElevated ? 1.22 : 1.0
+                )
+                .offset(x: lensOffsetX)
+                .padding(.horizontal, 4)
+                .allowsHitTesting(false)
+
+                // Layer 2: ALWAYS razor-sharp icons & compact labels (never obscured by glass blur)
                 HStack(spacing: 0) {
                     ForEach(orderedTabs) { tab in
                         let selected = displayedTab == tab
                         VStack(spacing: 2) {
                             Image(systemName: tab.icon)
-                                .font(.system(size: 19, weight: selected ? .semibold : .regular))
+                                .font(.system(size: 19, weight: selected ? .semibold : .medium))
                                 .frame(height: 22)
                                 .overlay(alignment: .topTrailing) {
                                     if tab == .queue && store.activeJobsCount > 0 {
@@ -384,17 +397,11 @@ struct RootContainerView: View {
                         }
                         .frame(maxWidth: .infinity)
                         .frame(height: 54)
-                        .scaleEffect(selected ? (lensElevated ? 1.10 : 1.04) : 0.98)
+                        .scaleEffect(selected ? (lensElevated ? 1.08 : 1.02) : 1.0)
                         .foregroundStyle(
                             selected
-                            ? AnyShapeStyle(
-                                LinearGradient(
-                                    colors: [ChapYarColors.orangePrimary, ChapYarColors.orangeLight],
-                                    startPoint: .top,
-                                    endPoint: .bottom
-                                )
-                            )
-                            : AnyShapeStyle(Color.primary)
+                            ? ChapYarColors.orangePrimary
+                            : Color.primary
                         )
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel(tab.rawValue)
@@ -407,40 +414,20 @@ struct RootContainerView: View {
                 .padding(.horizontal, 4)
                 .frame(height: 62)
 
-                // Layer 3: True optical refractive clear Liquid Glass droplet lens popping ABOVE icons during tap/drag
-                Color.clear
+                // Layer 3: Hollow specular rim outline only during hop/drag (ZERO fill, ZERO blur over icons)
+                Capsule()
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: [Color.white.opacity(0.80), Color.clear, Color.white.opacity(0.35)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ),
+                        lineWidth: 1.1
+                    )
                     .frame(width: slotWidth, height: 54)
-                    .liquidGlassClearLens()
-                    .overlay(
-                        Capsule()
-                            .fill(
-                                LinearGradient(
-                                    colors: [Color.white.opacity(0.18), Color.clear, Color.white.opacity(0.06)],
-                                    startPoint: .top,
-                                    endPoint: .bottom
-                                )
-                            )
-                    )
-                    .overlay(
-                        Capsule()
-                            .strokeBorder(
-                                LinearGradient(
-                                    colors: [Color.white.opacity(0.82), Color.white.opacity(0.14), Color.white.opacity(0.42)],
-                                    startPoint: .top,
-                                    endPoint: .bottom
-                                ),
-                                lineWidth: 1.0
-                            )
-                    )
-                    .shadow(
-                        color: Color.black.opacity(currentScheme == .dark ? 0.36 : 0.16),
-                        radius: lensElevated ? 14 : 4,
-                        x: 0,
-                        y: lensElevated ? 6 : 2
-                    )
                     .scaleEffect(
                         x: lensElevated ? lensStretchX : 1.0,
-                        y: lensElevated ? 1.24 : 1.0
+                        y: lensElevated ? 1.22 : 1.0
                     )
                     .offset(x: lensOffsetX)
                     .padding(.horizontal, 4)
