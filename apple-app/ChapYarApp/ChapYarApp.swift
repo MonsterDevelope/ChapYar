@@ -157,84 +157,114 @@ struct RootContainerView: View {
         }
     }
 
-    // MARK: - Native iOS 18+ / iOS 26 Liquid Glass TabView (Real GPU Glass Lens + Detached Print Circle)
+    // MARK: - Native iOS 18+ / iOS 26 Liquid Glass TabView (Real GPU Glass 3-Tab Capsule + Detached Orange Print Circle)
     @available(iOS 18.0, *)
     private var nativeTabLayout: some View {
-        TabView(selection: $nativeTabSelection) {
-            Tab(ChapYarTab.print.rawValue, systemImage: ChapYarTab.print.icon, value: NativeTabSlot.print) {
-                NavigationStack {
-                    PrintScreenView(onPrinted: {
-                        withAnimation(.spring(response: 0.36, dampingFraction: 0.82)) {
-                            nativeTabSelection = .queue
+        ZStack(alignment: .bottomTrailing) {
+            TabView(selection: $nativeTabSelection) {
+                Tab(ChapYarTab.print.rawValue, systemImage: ChapYarTab.print.icon, value: NativeTabSlot.print) {
+                    NavigationStack {
+                        PrintScreenView(onPrinted: {
+                            withAnimation(.spring(response: 0.36, dampingFraction: 0.82)) {
+                                nativeTabSelection = .queue
+                            }
+                        })
+                        .appNavigationChrome(
+                            title: "چاپ‌یار",
+                            store: store,
+                            currentScheme: currentScheme,
+                            onOpenServer: { showServerSheet = true },
+                            onOpenPrinterSwitcher: { showPrinterSwitcher = true }
+                        )
+                    }
+                }
+
+                Tab(ChapYarTab.queue.rawValue, systemImage: ChapYarTab.queue.icon, value: NativeTabSlot.queue) {
+                    NavigationStack {
+                        QueueScreenView()
+                            .appNavigationChrome(
+                                title: ChapYarTab.queue.rawValue,
+                                store: store,
+                                currentScheme: currentScheme,
+                                onOpenServer: { showServerSheet = true },
+                                onOpenPrinterSwitcher: { showPrinterSwitcher = true }
+                            )
+                    }
+                }
+                .badge(store.activeJobsCount)
+
+                Tab(ChapYarTab.printers.rawValue, systemImage: ChapYarTab.printers.icon, value: NativeTabSlot.printers) {
+                    NavigationStack {
+                        PrintersScreenView()
+                            .appNavigationChrome(
+                                title: ChapYarTab.printers.rawValue,
+                                store: store,
+                                currentScheme: currentScheme,
+                                onOpenServer: { showServerSheet = true },
+                                onOpenPrinterSwitcher: { showPrinterSwitcher = true }
+                            )
+                    }
+                }
+
+                if sizeClass != .regular {
+                    // System search-role tab with NavigationStack + .searchable forces iOS 26 to detach the 4th slot
+                    // as a separate trailing circle, reserving exact space so the 3-tab capsule never overlaps.
+                    Tab(value: NativeTabSlot.submitPrint, role: .search) {
+                        NavigationStack {
+                            AmbientOrangeBackground()
                         }
-                    })
-                    .appNavigationChrome(
-                        title: "چاپ‌یار",
-                        store: store,
-                        currentScheme: currentScheme,
-                        onOpenServer: { showServerSheet = true },
-                        onOpenPrinterSwitcher: { showPrinterSwitcher = true }
-                    )
+                        .searchable(text: .constant(""))
+                    }
                 }
             }
-
-            Tab(ChapYarTab.queue.rawValue, systemImage: ChapYarTab.queue.icon, value: NativeTabSlot.queue) {
-                NavigationStack {
-                    QueueScreenView()
-                        .appNavigationChrome(
-                            title: ChapYarTab.queue.rawValue,
-                            store: store,
-                            currentScheme: currentScheme,
-                            onOpenServer: { showServerSheet = true },
-                            onOpenPrinterSwitcher: { showPrinterSwitcher = true }
-                        )
-                }
-            }
-            .badge(store.activeJobsCount)
-
-            Tab(ChapYarTab.printers.rawValue, systemImage: ChapYarTab.printers.icon, value: NativeTabSlot.printers) {
-                NavigationStack {
-                    PrintersScreenView()
-                        .appNavigationChrome(
-                            title: ChapYarTab.printers.rawValue,
-                            store: store,
-                            currentScheme: currentScheme,
-                            onOpenServer: { showServerSheet = true },
-                            onOpenPrinterSwitcher: { showPrinterSwitcher = true }
-                        )
-                }
-            }
-
-            Tab("چاپ", systemImage: "printer.fill", value: NativeTabSlot.submitPrint, role: .search) {
-                AmbientOrangeBackground()
-            }
-            .badge(store.uploadedFiles.count)
-        }
-        .tabViewStyle(.sidebarAdaptable)
-        .onChange(of: nativeTabSelection) { oldValue, newValue in
-            if newValue == .submitPrint {
-                let restore: NativeTabSlot = oldValue == .submitPrint ? .print : oldValue
-                nativeTabSelection = restore
-                ChapYarHaptics.medium()
-                if store.canSubmitPrint {
-                    Task {
-                        if await store.submitPrint() {
+            .tabViewStyle(.sidebarAdaptable)
+            .onChange(of: nativeTabSelection) { oldValue, newValue in
+                if newValue == .submitPrint {
+                    let restore: NativeTabSlot = oldValue == .submitPrint ? .print : oldValue
+                    nativeTabSelection = restore
+                    triggerPrintCircleAction(
+                        onNeedFileTab: { nativeTabSelection = .print },
+                        onSubmitted: {
                             withAnimation(.spring(response: 0.36, dampingFraction: 0.82)) {
                                 nativeTabSelection = .queue
                             }
                         }
-                    }
+                    )
                 } else {
-                    nativeTabSelection = .print
-                    if store.uploadedFiles.isEmpty {
-                        ChapYarHaptics.warning()
-                        store.showToast("ابتدا فایل را انتخاب کنید", isError: false)
-                    }
+                    ChapYarHaptics.light()
+                    if newValue == .queue { Task { await store.loadJobs(silent: true) } }
+                    if newValue == .printers { Task { await store.loadPrinters(silent: true) } }
                 }
-            } else {
-                ChapYarHaptics.light()
-                if newValue == .queue { Task { await store.loadJobs(silent: true) } }
-                if newValue == .printers { Task { await store.loadPrinters(silent: true) } }
+            }
+
+            if sizeClass != .regular {
+                // Orange Liquid Glass circular Print button seated cleanly over the detached trailing circle slot
+                VStack(spacing: 0) {
+                    Spacer(minLength: 0)
+                    HStack(spacing: 0) {
+                        Spacer(minLength: 0)
+                        makeDetachedPrintCircleButton(
+                            onNeedFileTab: { nativeTabSelection = .print },
+                            onSubmitted: {
+                                withAnimation(.spring(response: 0.36, dampingFraction: 0.82)) {
+                                    nativeTabSelection = .queue
+                                }
+                            }
+                        )
+                    }
+                    .padding(.trailing, 20)
+                    .padding(.bottom, bottomSafeInset > 20 ? 20 : 12)
+                }
+                .ignoresSafeArea(.all, edges: .bottom)
+            }
+        }
+        .background {
+            GeometryReader { geo in
+                Color.clear
+                    .onAppear { bottomSafeInset = geo.safeAreaInsets.bottom }
+                    .onChange(of: geo.safeAreaInsets.bottom) { _, newValue in
+                        bottomSafeInset = newValue
+                    }
             }
         }
     }
@@ -595,26 +625,42 @@ struct RootContainerView: View {
         .frame(maxWidth: .infinity)
     }
 
+    private func triggerPrintCircleAction(onNeedFileTab: @escaping () -> Void, onSubmitted: @escaping () -> Void) {
+        ChapYarHaptics.medium()
+        if store.canSubmitPrint {
+            Task {
+                if await store.submitPrint() {
+                    onSubmitted()
+                }
+            }
+        } else {
+            onNeedFileTab()
+            if store.uploadedFiles.isEmpty {
+                ChapYarHaptics.warning()
+                store.showToast("ابتدا فایل را انتخاب کنید", isError: false)
+            }
+        }
+    }
+
     private var detachedPrintCircleButton: some View {
+        makeDetachedPrintCircleButton(
+            onNeedFileTab: { selectTab(.print) },
+            onSubmitted: {
+                withAnimation(.spring(response: 0.36, dampingFraction: 0.82)) {
+                    activeTab = .queue
+                }
+            }
+        )
+    }
+
+    private func makeDetachedPrintCircleButton(
+        onNeedFileTab: @escaping () -> Void,
+        onSubmitted: @escaping () -> Void
+    ) -> some View {
         let ready = store.canSubmitPrint
         let fileCount = store.uploadedFiles.count
         return Button {
-            ChapYarHaptics.medium()
-            if ready {
-                Task {
-                    if await store.submitPrint() {
-                        withAnimation(.spring(response: 0.36, dampingFraction: 0.82)) {
-                            activeTab = .queue
-                        }
-                    }
-                }
-            } else {
-                selectTab(.print)
-                if fileCount == 0 {
-                    ChapYarHaptics.warning()
-                    store.showToast("ابتدا فایل را انتخاب کنید", isError: false)
-                }
-            }
+            triggerPrintCircleAction(onNeedFileTab: onNeedFileTab, onSubmitted: onSubmitted)
         } label: {
             ZStack {
                 if store.submitting {
