@@ -34,6 +34,9 @@ struct PrintScreenView: View {
                     }
                     fileSectionCard
                     settingsDrawerCard
+                    if !store.uploadedFiles.isEmpty {
+                        submitPrintButton
+                    }
                 }
                 .padding(16)
             }

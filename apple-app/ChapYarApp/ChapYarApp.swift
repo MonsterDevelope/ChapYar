@@ -16,6 +16,21 @@ enum ChapYarTab: String, CaseIterable, Identifiable {
     }
 }
 
+private enum NativeTabSlot: Hashable {
+    case print
+    case queue
+    case printers
+    case submitPrint
+
+    var legacyTab: ChapYarTab {
+        switch self {
+        case .print, .submitPrint: return .print
+        case .queue: return .queue
+        case .printers: return .printers
+        }
+    }
+}
+
 @main
 struct ChapYarAppleApp: App {
     @StateObject private var store = ChapYarStore()
@@ -57,6 +72,7 @@ struct RootContainerView: View {
 
     @Namespace private var tabNamespace
     @State private var activeTab: ChapYarTab = .print
+    @State private var nativeTabSelection: NativeTabSlot = .print
     @State private var showServerSheet = false
     @State private var showPrinterSwitcher = false
     @State private var showSplash = true
@@ -72,7 +88,9 @@ struct RootContainerView: View {
 
     var body: some View {
         ZStack {
-            if sizeClass == .regular {
+            if #available(iOS 18.0, *) {
+                nativeTabLayout
+            } else if sizeClass == .regular {
                 iPadLayout
             } else {
                 iPhoneLayout
@@ -139,7 +157,89 @@ struct RootContainerView: View {
         }
     }
 
-    // MARK: - iPhone Layout: Native NavigationStack + Floating Liquid Glass Capsule + Detached Print Circle
+    // MARK: - Native iOS 18+ / iOS 26 Liquid Glass TabView (Real GPU Glass Lens + Detached Print Circle)
+    @available(iOS 18.0, *)
+    private var nativeTabLayout: some View {
+        TabView(selection: $nativeTabSelection) {
+            Tab(ChapYarTab.print.rawValue, systemImage: ChapYarTab.print.icon, value: NativeTabSlot.print) {
+                NavigationStack {
+                    PrintScreenView(onPrinted: {
+                        withAnimation(.spring(response: 0.36, dampingFraction: 0.82)) {
+                            nativeTabSelection = .queue
+                        }
+                    })
+                    .appNavigationChrome(
+                        title: "چاپ‌یار",
+                        store: store,
+                        currentScheme: currentScheme,
+                        onOpenServer: { showServerSheet = true },
+                        onOpenPrinterSwitcher: { showPrinterSwitcher = true }
+                    )
+                }
+            }
+
+            Tab(ChapYarTab.queue.rawValue, systemImage: ChapYarTab.queue.icon, value: NativeTabSlot.queue) {
+                NavigationStack {
+                    QueueScreenView()
+                        .appNavigationChrome(
+                            title: ChapYarTab.queue.rawValue,
+                            store: store,
+                            currentScheme: currentScheme,
+                            onOpenServer: { showServerSheet = true },
+                            onOpenPrinterSwitcher: { showPrinterSwitcher = true }
+                        )
+                }
+            }
+            .badge(store.activeJobsCount)
+
+            Tab(ChapYarTab.printers.rawValue, systemImage: ChapYarTab.printers.icon, value: NativeTabSlot.printers) {
+                NavigationStack {
+                    PrintersScreenView()
+                        .appNavigationChrome(
+                            title: ChapYarTab.printers.rawValue,
+                            store: store,
+                            currentScheme: currentScheme,
+                            onOpenServer: { showServerSheet = true },
+                            onOpenPrinterSwitcher: { showPrinterSwitcher = true }
+                        )
+                }
+            }
+
+            Tab("چاپ", systemImage: "printer.fill", value: NativeTabSlot.submitPrint, role: .search) {
+                AmbientOrangeBackground()
+            }
+            .badge(store.uploadedFiles.count)
+        }
+        .tabViewStyle(.sidebarAdaptable)
+        .onChange(of: nativeTabSelection) { oldValue, newValue in
+            if newValue == .submitPrint {
+                let restore: NativeTabSlot = oldValue == .submitPrint ? .print : oldValue
+                nativeTabSelection = restore
+                ChapYarHaptics.medium()
+                if store.canSubmitPrint {
+                    Task {
+                        if await store.submitPrint() {
+                            withAnimation(.spring(response: 0.36, dampingFraction: 0.82)) {
+                                nativeTabSelection = .queue
+                            }
+                        }
+                    }
+                } else {
+                    nativeTabSelection = .print
+                    if store.uploadedFiles.isEmpty {
+                        ChapYarHaptics.warning()
+                        store.showToast("ابتدا فایل را انتخاب کنید", isError: false)
+                    }
+                }
+            } else {
+                ChapYarHaptics.light()
+                if newValue == .queue { Task { await store.loadJobs(silent: true) } }
+                if newValue == .printers { Task { await store.loadPrinters(silent: true) } }
+            }
+        }
+    }
+
+    // MARK: - Legacy iOS 17 iPhone Layout: Native NavigationStack + Floating Capsule + Detached Print Circle
     private var iPhoneLayout: some View {
         ZStack(alignment: .bottom) {
             NavigationStack {
@@ -322,12 +422,12 @@ struct RootContainerView: View {
             // IMPORTANT: Apply `.liquidGlassCapsule` to the OUTER view (not a sibling `Color.clear`)
             // so icons & labels stay razor-sharp in front of the glass layer instead of being refracted behind it.
             ZStack(alignment: .leading) {
-                // Active fluid pill strictly behind crisp icons (kept safely inside 62pt capsule bevel)
+                // Active fluid pill strictly behind crisp icons (neutral glass, no orange background tint)
                 Capsule()
                     .fill(
                         currentScheme == .dark
-                        ? Color.white.opacity(lensElevated ? 0.24 : 0.16)
-                        : ChapYarColors.orangePrimary.opacity(lensElevated ? 0.22 : 0.15)
+                        ? Color.white.opacity(lensElevated ? 0.22 : 0.14)
+                        : Color.black.opacity(lensElevated ? 0.10 : 0.06)
                     )
                     .overlay(
                         Capsule()
